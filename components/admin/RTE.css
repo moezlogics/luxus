@@ -1,0 +1,155 @@
+.scroll-hidden2::-webkit-scrollbar {
+  width: 10px;
+}
+
+/* Track */
+.scroll-hidden2::-webkit-scrollbar-track {
+  box-shadow: inset 0 0 1px grey;
+  border-radius: 10px;
+}
+
+/* Handle */
+.scroll-hidden2::-webkit-scrollbar-thumb {
+  background: #e0e0e0;
+  border-radius: 10px;
+}
+
+/* Handle on hover */
+.scroll-hidden2::-webkit-scrollbar-thumb:hover {
+  background: #e0e0e0;
+}
+
+.editor {
+  > * + * {
+    margin-top: 0.75em;
+  }
+
+  ul,
+  ol {
+    padding-left: 1.25rem;
+    margin: 0.75rem 0;
+  }
+
+  ul {
+    list-style-type: disc;
+  }
+
+  ol {
+    list-style-type: decimal;
+  }
+
+  li {
+    margin-bottom: 0.45rem;
+    font-weight: 400;
+  }
+
+  li > p {
+    margin: 0;
+  }
+
+  a {
+    color: #2563eb;
+    text-decoration: underline;
+  }
+
+  a:hover {
+    color: #1d4ed8;
+  }
+
+  blockquote {
+    padding: 1rem 1.25rem;
+    margin: 0;
+    text-align: left;
+    font-size: 1.1rem;
+    color: #121212;
+    border-radius: 12px;
+    background: #fafafb;
+  }
+
+  p {
+    font-size: 1.25rem;
+    color: #121212;
+    margin: 0;
+  }
+
+  h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: #121212;
+  }
+
+  h2 {
+    font-size: 22px;
+    font-weight: 600;
+    color: #121212;
+  }
+
+  h3 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #121212;
+  }
+
+  @media screen and (max-width: 768px) {
+    blockquote {
+      padding: 55px 20px 55px 20px;
+    }
+
+    ul,
+    ol {
+      padding: 0 0.5rem;
+    }
+
+    h1 {
+      font-size: 24px;
+    }
+
+    h2 {
+      font-size: 20px;
+    }
+
+    h3 {
+      font-size: 16px;
+    }
+
+    p {
+      font-size: 1rem;
+    }
+  }
+
+  table {
+    border-collapse: collapse;
+    table-layout: fixed;
+    width: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  table td,
+  table th {
+    min-width: 1em;
+    border: 2px solid #ced4da;
+    padding: 3px 5px;
+    vertical-align: top;
+    box-sizing: border-box;
+    position: relative;
+  }
+
+  table th {
+    font-weight: bold;
+    text-align: left;
+    background-color: #f1f3f5;
+  }
+
+  mark {
+    background-color: #fce18f;
+    color: inherit;
+    padding: 0.08rem 0.16rem;
+    border-radius: 0.18rem;
+  }
+
+  .tableWrapper {
+    padding: 1rem 0;
+    overflow-x: auto;
+  }
+}

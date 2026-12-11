@@ -1,0 +1,59 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+.turbopack
+
+# production
+/build
+
+# ---- secrets: NEVER commit these ----
+.env
+.env.*
+!.env.example
+service-account.json
+*.pem
+*.key
+
+# ---- user uploads (copied to the server separately) ----
+/public/uploads/
+
+# ---- one-time server setup files (never in git) ----
+setup-db.sh
+*.sql
+*.sql.gz
+*.dump
+uploads.tar.gz
+
+# logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# typescript
+*.tsbuildinfo
+# next-env.d.ts SHOULD be committed
+
+# vercel
+.vercel
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
