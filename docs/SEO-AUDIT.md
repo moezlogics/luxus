@@ -120,16 +120,27 @@ Run on the server in the project folder, in this order. Back up the database fir
    npm ci
    ```
 2. Make sure `.env` has `NEXT_PUBLIC_APP_URL=https://luxuscarrental.com` (no trailing slash). The sitemap, canonicals and robots.txt use it.
-3. Database migration. Check whether Prisma's history table exists:
-   ```
-   psql "$DATABASE_URL" -c 'select count(*) from "_prisma_migrations";'
-   ```
-   - If it exists and lists the 17 earlier migrations: run `npm run db:migrate:deploy` (applies the two new ones).
-   - If the table does not exist (the database was created with `db push`), mark the 17 earlier migrations as already applied, then deploy (the two new ones, `20261214120000_cms_i18n_redirects_leads` and `20261215100000_car_feature_translations`, are then applied):
-     ```
-     for m in $(ls prisma/migrations | grep -v 20261214120000 | grep -v 20261215100000 | grep -v toml); do npx prisma migrate resolve --applied "$m"; done
-     npm run db:migrate:deploy
-     ```
+3. Database migration. **Run this before the build**: the build reads the database, so it fails while the new columns are missing.
+   1. Back up the database:
+      ```
+      export $(grep '^DATABASE_URL=' .env | xargs)
+      pg_dump "${DATABASE_URL%%\?*}" -Fc -f ~/luxus-before-migrate-$(date +%F-%H%M).dump
+      ```
+   2. See where the database stands: `npx prisma migrate status`.
+      - "Database schema is up to date" or "Following migrations have not yet been applied" with only the two new ones listed: run `npx prisma migrate deploy` and go to step 4.
+      - "The current database is not managed by Prisma Migrate" (the live database was created with `db push`): continue with 3.3.
+   3. Read-only check that the database is exactly what the old code used. It must print `-- This is an empty migration.`; if it prints anything else, stop and send the output to the developer:
+      ```
+      git show e32d12d:prisma/schema.prisma > /tmp/original-schema.prisma
+      npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel /tmp/original-schema.prisma --script
+      ```
+   4. Mark the 18 migrations the database already has as applied, then apply the two new ones (`20261214120000_cms_i18n_redirects_leads`, `20261215100000_car_feature_translations`):
+      ```
+      for m in $(ls prisma/migrations | grep -v 20261214120000 | grep -v 20261215100000 | grep -v toml); do npx prisma migrate resolve --applied "$m"; done
+      npx prisma migrate deploy
+      npx prisma migrate status
+      ```
+      The last command must say "Database schema is up to date!". (This exact sequence was rehearsed on a copy of the old schema.)
 4. Content and data fixes (all safe to run more than once, and they never overwrite what an editor has changed):
    ```
    npm run db:seed:cms
@@ -138,10 +149,9 @@ Run on the server in the project folder, in this order. Back up the database fir
    `db:seed:cms` creates the built-in pages, imports redirects and reviews and fills missing page titles. `db:fix` runs the Coupe reassignment, footer text, placeholder-price cleanup and Arabic car-type names.
 5. Build and restart:
    ```
-   rm -rf .next
-   npm run build
-   pm2 restart <app-name>
+   npm run build && pm2 restart <app-name>
    ```
+   Only restart after the build succeeds. A failed build has already removed the previous build, so the site stays down until a build passes: fix the error and build again (or check out the previous commit and build that).
 6. Purge the Cloudflare cache.
 7. After deploy, check: `/`, `/en/cars` and `/ar/cars` (both must 301 to `/cars`), the globe button (same URL, page turns Arabic), `/sitemap.xml`, `/robots.txt`, one car page, and send one test booking request (then delete it in Admin → Booking requests).
 8. Confirm Cloudflare is **not** caching HTML (no "Cache Everything" page rule or cache rule for pages); see section 2.

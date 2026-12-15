@@ -29,6 +29,8 @@ service-account.json
 # ---- one-time server setup files (never in git) ----
 setup-db.sh
 *.sql
+# ...but Prisma migrations are code and must be deployed
+!prisma/migrations/**/migration.sql
 *.sql.gz
 *.dump
 uploads.tar.gz
