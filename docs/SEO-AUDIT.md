@@ -31,9 +31,18 @@ How it works:
 - Arabic text comes from Admin → Arabic translations. Anything not translated yet is shown in English (marked `lang="en"` so screen readers pronounce it correctly). The interface itself (menus, buttons, prices, forms) is always fully Arabic.
 - Settings → Languages can turn the switch off; everyone then sees English.
 
+How the content gets into Arabic (free):
+
+- Translation runs in the admin's own browser with **Chrome's built-in translator** (Google's on-device model, Chrome 138 or newer on a Windows, Mac or Linux computer). There is no API key, no account and no cost. The first time, Chrome downloads its Arabic model (a few tens of MB) after a click.
+- **Existing content:** Admin → Arabic translations → "Translate missing". Cars, car features, car FAQs, brands, car types, pages, reviews and page titles are ticked; blog posts can be ticked too. Keep the tab open until it finishes.
+- **New and edited cars:** saving a car in the admin translates that car, its features and FAQs in the background (Settings → Languages → "Translate cars into Arabic automatically"). Other content: click "Translate missing" again after adding it.
+- Machine translations are marked as such. When the English text of a field changes, that field is translated again next time. Arabic that an editor typed or corrected in Admin → Arabic translations is never overwritten. The editor screen also has "Translate empty fields" to pre-fill a draft.
+- Quality is that of Google Translate: good enough for visitors, not polished copywriting. Because Arabic is never indexed, it has no effect on SEO. Review the most important pages (top cars, About) by hand.
+- In a browser without the translator (Firefox, Safari, older Chrome) the admin shows a message and nothing is translated; the site keeps working and shows English where Arabic is missing.
+
 What Google sees:
 
-- Googlebot does not keep cookies, so it always gets the English page. Each page has one self-referencing canonical, no hreflang, and the sitemap lists one URL per page.
+- Search engines always get the English page. Googlebot does not keep cookies, and on top of that the site recognises crawlers and link-preview bots (Google, Bing, Yandex, Baidu, Apple, WhatsApp, Facebook and others) and ignores the language cookie for them; old `/ar/...` links and `?lang=ar` never set the Arabic cookie for a bot. Each page has one self-referencing canonical, no hreflang, and the sitemap lists one URL per page.
 - This removes the duplicate-content problem completely: Google sees each page once.
 - Trade-off: Arabic text is **not** indexed by Google, so the site will not rank for Arabic-language searches. Separate Arabic URLs are the only way to rank in Arabic, and the client chose a single URL per page. If Arabic search traffic becomes a goal later, the routing can be switched back to an `/ar` subfolder for translated pages only.
 
@@ -79,6 +88,7 @@ New or rebuilt screens:
 
 - **Booking requests**: every form on the site is saved here (name, phone, dates, car, page). Status (New, Contacted, Booked, Closed, Spam), internal notes, one-click WhatsApp reply. New requests show a counter in the menu.
 - **Content health**: checks every car, brand, category, article and setting, and links to the fix (missing prices, short descriptions, missing SEO fields, duplicate titles, empty categories, missing business address).
+- **Arabic translations** (rebuilt): free automatic translation with Chrome's built-in translator, per item or in bulk, and automatic translation of cars on save.
 - **Site settings**: brand name, logos, four brand colours (accent, dark colour for text/tab bar/footer, soft highlight for selected tabs and badges, page background), favicon, share image, address, map link, opening hours, social links, analytics and Search Console codes, Arabic on/off, footer text.
 - **Customer reviews**: add and order real Google reviews, optional Arabic text, link a review to the car it mentions.
 - **Redirects**: add, edit, pause and see how often each is used.
@@ -114,10 +124,10 @@ Run on the server in the project folder, in this order. Back up the database fir
    ```
    psql "$DATABASE_URL" -c 'select count(*) from "_prisma_migrations";'
    ```
-   - If it exists and lists the 17 earlier migrations: run `npm run db:migrate:deploy`.
-   - If the table does not exist (the database was created with `db push`), mark the 17 earlier migrations as already applied, then deploy:
+   - If it exists and lists the 17 earlier migrations: run `npm run db:migrate:deploy` (applies the two new ones).
+   - If the table does not exist (the database was created with `db push`), mark the 17 earlier migrations as already applied, then deploy (the two new ones, `20261214120000_cms_i18n_redirects_leads` and `20261215100000_car_feature_translations`, are then applied):
      ```
-     for m in $(ls prisma/migrations | grep -v 20261214120000 | grep -v toml); do npx prisma migrate resolve --applied "$m"; done
+     for m in $(ls prisma/migrations | grep -v 20261214120000 | grep -v 20261215100000 | grep -v toml); do npx prisma migrate resolve --applied "$m"; done
      npm run db:migrate:deploy
      ```
 4. Content and data fixes (all safe to run more than once, and they never overwrite what an editor has changed):
@@ -135,7 +145,8 @@ Run on the server in the project folder, in this order. Back up the database fir
 6. Purge the Cloudflare cache.
 7. After deploy, check: `/`, `/en/cars` and `/ar/cars` (both must 301 to `/cars`), the globe button (same URL, page turns Arabic), `/sitemap.xml`, `/robots.txt`, one car page, and send one test booking request (then delete it in Admin → Booking requests).
 8. Confirm Cloudflare is **not** caching HTML (no "Cache Everything" page rule or cache rule for pages); see section 2.
-9. In Google Search Console: submit the new sitemap. The old `/en/...` and `/ar/...` URLs 301 to the clean addresses and drop out on their own over a few weeks.
+9. Translate the existing content: open Admin → Arabic translations in Chrome on a computer and click "Translate missing" (see section 2). Then switch the site to العربية and look at a few car pages.
+10. In Google Search Console: submit the new sitemap. The old `/en/...` and `/ar/...` URLs 301 to the clean addresses and drop out on their own over a few weeks.
 
 ## 6. Needs the client
 
@@ -145,7 +156,7 @@ The code does not invent business facts. These need real information from the cl
 - **Search Console**: confirm the property is verified (DNS or the code in Settings → SEO) and submit the sitemap.
 - **Chauffeur prices**: 18 cars have a chauffeur price but the "With driver" switch off. The site now treats a real chauffeur price as "available with driver" (20 cars on /car-with-driver; the old site showed 2). Please confirm, or clear the price on cars that are not offered with a driver.
 - **Prices that look inconsistent**: 3 cars cost more per month than renting the same car week by week, and 1 car's weekly price is more than 7 daily rentals (listed in Content health).
-- **Arabic translations**: translate in Admin → Arabic translations, starting with the top car pages. Arabic visitors see English text wherever a translation is missing.
+- **Arabic translations**: run "Translate missing" once after deploy (free, in Chrome), then have an Arabic speaker check the top car pages and correct anything in Admin → Arabic translations.
 - **Legal pages**: the Privacy, Rental terms and Terms of use texts were written from the site's actual behaviour (forms, WhatsApp, cookies). Have them reviewed before relying on them.
 - **Data errors seen in the fleet**: the Lamborghini Huracán Evo Spyder lists a "5.2L V12" engine (the Huracán is a V10), and its main photo looks like a different body style; its URL has a typo (`huracn`). Fix the slug in the car editor, then add a redirect from the old URL.
 - **"BMW M4 Competition" listing**: the photos show a BMW X5. Correct the name, model and slug (then add a redirect from the old URL).

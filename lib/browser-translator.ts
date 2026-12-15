@@ -109,8 +109,9 @@ const BLOCKS = "p,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,figcaption,dt,dd,caption
 /**
  * Translate HTML without touching the markup:
  * - a block without links (a paragraph, list item, heading…) is translated as
- *   one sentence so word order comes out right; inline bold/italics inside
- *   it are dropped, line breaks are kept;
+ *   one sentence so word order comes out right; line breaks are kept, and so
+ *   is bold on a whole block or on a leading label ("Engine:"), but bold or
+ *   italics in the middle of a sentence are dropped;
  * - a block with links keeps them: each piece of text is translated on its own;
  * - image alt and title texts are translated too.
  */
