@@ -2,7 +2,7 @@ import { AuthenticatedRequest, withAdmin } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
 import { errorResponse, successResponse } from "@/lib/utils";
 import { CreateBlogSchema } from "@/lib/validations";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 import { NextRequest, NextResponse } from "next/server";
 
 async function getBlog(
@@ -35,7 +35,7 @@ async function deleteBlog(
             );
         }
         await prisma.blog.delete({ where: { id } });
-        revalidateTag('blog', 'max');
+        invalidate(TAGS.blog);
         return NextResponse.json(successResponse(blog));
     } catch (error) {
         return NextResponse.json(
@@ -71,9 +71,12 @@ async function updateBlog(
 
         const validated = await prisma.blog.update({
             where: { id },
-            data: validate,
+            data: {
+                ...validate,
+                publishedAt: !validate.draft ? (blog.publishedAt ?? new Date()) : blog.publishedAt,
+            },
         });
-        revalidateTag('blog', 'max');
+        invalidate(TAGS.blog);
 
         return NextResponse.json(successResponse(validated));
     } catch (error) {
@@ -92,14 +95,16 @@ async function draftAction(
         const { id } = await params;
         const body = await req.json();
 
-        if (!body.draft) {
+        // `draft: false` (publish) used to be rejected by `if (!body.draft)`,
+        // so the post stayed a draft and its URL kept returning 404.
+        if (typeof body.draft !== "boolean") {
             return NextResponse.json(
-                errorResponse("VALIDATION_ERROR", "Draft is required"),
+                errorResponse("VALIDATION_ERROR", "draft must be true or false"),
                 { status: 400 }
             );
         }
 
-        const draft = (body.draft && typeof body.draft === 'boolean') ? body.draft : false;
+        const draft: boolean = body.draft;
         const blog = await prisma.blog.findUnique({ where: { id } });
 
         if (!blog) {
@@ -112,11 +117,12 @@ async function draftAction(
         const validated = await prisma.blog.update({
             where: { id },
             data: {
-                draft: draft,
+                draft,
+                publishedAt: !draft ? (blog.publishedAt ?? new Date()) : blog.publishedAt,
             },
         });
 
-        revalidateTag('blog', 'max');
+        invalidate(TAGS.blog);
 
         return NextResponse.json(successResponse(validated));
     } catch (error) {

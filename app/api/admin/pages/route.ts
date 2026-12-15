@@ -3,7 +3,7 @@ import { withAdmin, AuthenticatedRequest } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
 import { createPageSchema } from "@/lib/validations";
 import { successResponse, errorResponse } from "@/lib/utils";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - List all pages
 async function getPages(req: AuthenticatedRequest) {
@@ -37,7 +37,7 @@ async function createPage(req: AuthenticatedRequest) {
       data: validatedData,
     });
     
-    revalidateTag('pages', 'max');
+    invalidate(TAGS.pages);
     
     return NextResponse.json(
       successResponse(page, "Page created successfully"),

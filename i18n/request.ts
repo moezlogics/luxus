@@ -1,18 +1,14 @@
 import { getRequestConfig } from "next-intl/server";
+import { hasLocale } from "next-intl";
 import { routing } from "./routing";
 
 export default getRequestConfig(async ({ requestLocale }) => {
-  // Determine the locale, defaulting if necessary
-  let locale = await requestLocale;
-
-  // Ensure the locale is valid
-  if (!locale || !routing.locales.includes(locale as any)) {
-    locale = routing.defaultLocale;
-  }
-
+  const requested = await requestLocale;
+  const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
   return {
     locale,
-    // Load messages for the current locale
+    // The business runs on Dubai time; a fixed zone keeps server and browser dates identical.
+    timeZone: "Asia/Dubai",
     messages: (await import(`../messages/${locale}.json`)).default,
   };
 });

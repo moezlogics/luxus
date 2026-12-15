@@ -3,6 +3,12 @@ import { getCarById } from '@/lib/data/cars'
 import { toNumberSafe } from '@/lib/utils'
 import { TCreateCar } from '@/lib/validations'
 import { prisma } from '@/lib/prisma'
+/** Prices under 10 were placeholders on the old site: show them as empty (not offered). */
+function offered(v: unknown): number | null {
+    const n = toNumberSafe(v as any)
+    return n >= 10 ? n : null
+}
+
 type PageProps = {
     params: Promise<{ id: string }>
 }
@@ -19,7 +25,8 @@ export default async function pages({ params }: PageProps) {
             pricing: true,
             carFeatures: true,
             carFaqs: true,
-            rentalTerms: true
+            rentalTerms: true,
+            extraCategories: { select: { id: true } },
         },
     })
 
@@ -49,9 +56,10 @@ export default async function pages({ params }: PageProps) {
         oneDayRental: car.oneDayRental,
         insurance: car.insurance,
         baseDailyPrice: toNumberSafe(car.baseDailyPrice),
-        baseWeeklyPrice: toNumberSafe(car.baseWeeklyPrice),
-        baseMonthlyPrice: toNumberSafe(car.baseMonthlyPrice),
-        chauffeurDailyPrice: toNumberSafe(car.chauffeurDailyPrice),
+        baseWeeklyPrice: offered(car.baseWeeklyPrice),
+        baseMonthlyPrice: offered(car.baseMonthlyPrice),
+        chauffeurDailyPrice: offered(car.chauffeurDailyPrice),
+        extraCategoryIds: car.extraCategories.map((c) => c.id),
         description: car.description || undefined,
         highlights: car.highlights,
         color: car.color || undefined,

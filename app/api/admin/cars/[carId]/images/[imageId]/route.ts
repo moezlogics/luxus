@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { successResponse, errorResponse } from "@/lib/utils";
 import { deleteFile } from "@/lib/upload";
 import { updateImageSchema } from "@/lib/validations";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // PATCH - Update image metadata
 async function updateImage(
@@ -69,7 +69,7 @@ async function updateImage(
       },
       data: validatedData,
     });
-    revalidateTag('cars', 'max');
+    invalidate(TAGS.cars);
 
     return NextResponse.json(
       successResponse(updatedImage, "Image updated successfully")

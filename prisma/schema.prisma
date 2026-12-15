@@ -158,6 +158,9 @@ model CarBrand {
     seo_keywords    String @default("")
     canonical       String @default("")
 
+    // Per-locale overrides, e.g. { "ar": { "description": "..." } }
+    translations Json @default("{}")
+
     isActive Boolean @default(true)
 
     // Relations
@@ -189,8 +192,13 @@ model CarCategory {
     seo_keywords    String @default("")
     canonical       String @default("")
 
+    // Per-locale overrides, e.g. { "ar": { "description": "..." } }
+    translations Json @default("{}")
+    sortOrder    Int  @default(0)
+
     // Relations
     cars Car[]
+    extraCars Car[] @relation("CarExtraCategories")
 
     // Soft delete & timestamps
     createdAt DateTime  @default(now())
@@ -246,6 +254,9 @@ model Car {
     seo_keywords    String @default("")
     canonical       String @default("")
 
+    // Per-locale overrides, e.g. { "ar": { "description": "..." } }
+    translations Json @default("{}")
+
     // Specifications
     transmission      TransmissionType
     fuelType          FuelType
@@ -299,6 +310,9 @@ model Car {
     carFeatures  CarFeature[]
     carFaqs      CarFaq[]
     rentalTerms  RentalTerm[]
+    extraCategories CarCategory[] @relation("CarExtraCategories")
+    leads        Lead[]
+    testimonials Testimonial[]
 
     // Soft delete & timestamps
     createdAt DateTime  @default(now())
@@ -333,6 +347,8 @@ model CarFeature {
     title String
     tags  String[]
 
+    translations Json @default("{}")
+
     // Relations
     car Car @relation(fields: [carId], references: [id], onDelete: Cascade)
 
@@ -347,6 +363,9 @@ model CarFaq {
 
     question String
     answer   String
+
+    // Per-locale overrides, e.g. { "ar": { "description": "..." } }
+    translations Json @default("{}")
 
     // Relations
     car Car @relation(fields: [carId], references: [id], onDelete: Cascade)
@@ -618,6 +637,10 @@ model Blog {
     canonical       String?
     seo_title       String?
     seo_description String?
+
+    // Per-locale overrides, e.g. { "ar": { "description": "..." } }
+    translations Json @default("{}")
+    publishedAt     DateTime?
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
 
@@ -635,6 +658,11 @@ model Page {
     seo_description String   @default("")
     seo_keywords    String   @default("")
     canonical       String   @default("")
+
+    // Per-locale overrides, e.g. { "ar": { "description": "..." } }
+    translations Json @default("{}")
+    // Binds a CMS page to a fixed route (about, privacy-policy, ...)
+    systemKey    String?  @unique
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
     deletedAt       DateTime?
@@ -657,13 +685,97 @@ model Asset {
 
 model Metadata {
     id          String   @id @default(cuid())
-    page        String
+    page        String   @unique
     title       String
     description String
     keywords    String
     canonical   String?
+    ogImage     String?
+    noindex     Boolean  @default(false)
+    translations Json    @default("{}")
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
     @@map("metadata")
+}
+
+// ============================================
+// CMS: TESTIMONIALS, REDIRECTS, LEADS
+// ============================================
+
+model Testimonial {
+    id           String   @id @default(cuid())
+    authorName   String
+    authorAvatar String?
+    rating       Int      @default(5)
+    title        String?
+    body         String   @db.Text
+    source       String   @default("Google")
+    sourceUrl    String?
+    reviewDate   DateTime
+    carId        String?
+    isPublished  Boolean  @default(true)
+    sortOrder    Int      @default(0)
+    translations Json     @default("{}")
+
+    car Car? @relation(fields: [carId], references: [id], onDelete: SetNull)
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([isPublished, sortOrder])
+    @@map("testimonials")
+}
+
+model Redirect {
+    id          String    @id @default(cuid())
+    source      String    @unique
+    destination String
+    permanent   Boolean   @default(true)
+    isActive    Boolean   @default(true)
+    hits        Int       @default(0)
+    lastHitAt   DateTime?
+    note        String?
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([isActive])
+    @@map("redirects")
+}
+
+enum LeadStatus {
+    NEW
+    CONTACTED
+    BOOKED
+    CLOSED
+    SPAM
+}
+
+model Lead {
+    id         String     @id @default(cuid())
+    name       String
+    phone      String
+    email      String?
+    message    String?    @db.Text
+    carId      String?
+    pickupDate DateTime?  @db.Date
+    returnDate DateTime?  @db.Date
+    withDriver Boolean    @default(false)
+    source     String     @default("contact")
+    pageUrl    String?
+    locale     String     @default("en")
+    status     LeadStatus @default(NEW)
+    notes      String?    @db.Text
+    ipHash     String?
+    userAgent  String?
+
+    car Car? @relation(fields: [carId], references: [id], onDelete: SetNull)
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([status])
+    @@index([createdAt])
+    @@map("leads")
 }

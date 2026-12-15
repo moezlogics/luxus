@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthenticatedRequest, withAdmin } from '@/lib/middleware';
-import { revalidateTag } from 'next/cache';
+import { invalidate, TAGS } from "@/lib/cache";
 
 async function deleteContact(request: AuthenticatedRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
@@ -13,7 +13,7 @@ async function deleteContact(request: AuthenticatedRequest, { params }: { params
         }
 
         const deleted = await prisma.contact.delete({ where: { id } });
-        revalidateTag('contact', 'max');
+        invalidate(TAGS.contacts);
 
         return NextResponse.json({ data: deleted });
     } catch (err) {

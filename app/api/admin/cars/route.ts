@@ -10,7 +10,7 @@ import {
   createSlug,
 } from "@/lib/utils";
 import { CarStatus, Prisma } from "@prisma/client";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - List all cars (admin view)
 async function getCars(req: AuthenticatedRequest) {
@@ -155,6 +155,8 @@ async function createCar(req: AuthenticatedRequest) {
     delete validatedData.carFaqs
     // @ts-expect-error remove rentalTerms from validatedData
     delete validatedData.rentalTerms
+    const extraCategoryIds = (validatedData.extraCategoryIds || []).filter((id) => id !== validatedData.categoryId)
+    delete validatedData.extraCategoryIds
 
     // Create car
     const car = await prisma.car.create({
@@ -177,6 +179,7 @@ async function createCar(req: AuthenticatedRequest) {
             data: rentalTerms
           }
         },
+        extraCategories: { connect: extraCategoryIds.map((id) => ({ id })) },
       },
       include: {
         brand: true,
@@ -184,7 +187,7 @@ async function createCar(req: AuthenticatedRequest) {
       },
     });
 
-    revalidateTag('cars', 'max');
+    invalidate(TAGS.cars);
 
     return NextResponse.json(successResponse(car, "Car created successfully"), {
       status: 201,

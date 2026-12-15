@@ -1,6 +1,7 @@
 import { HomeHero } from '@prisma/client';
 import { prisma } from './prisma';
-import { revalidateTag, unstable_cache } from 'next/cache'
+import { unstable_cache } from 'next/cache'
+import { invalidate, TAGS } from '@/lib/cache'
 
 export const getHomeHero = unstable_cache(
     async () => {
@@ -22,7 +23,7 @@ export async function upsertHomeHero(payload: Partial<HomeHero>) {
     }
     const newHero = await prisma.homeHero.create({ data: payload as any });
 
-    revalidateTag('home-hero', 'max')
+    invalidate(TAGS.hero)
 
     return newHero
 }

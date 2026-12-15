@@ -97,6 +97,11 @@ export type TRentalTerm = z.infer<typeof rentalTermSchema>
 /**
  * Car validation schemas
  */
+const optionalPrice = z
+  .union([z.number(), z.null()])
+  .optional()
+  .transform((v) => (typeof v === "number" && v >= 10 ? v : null));
+
 export const createCarSchema = z.object({
   brandId: z.string().min(1, "Brand is required"),
   categoryId: z.string().min(1, "Category is required"),
@@ -127,10 +132,13 @@ export const createCarSchema = z.object({
   affordable: z.boolean().default(false),
   oneDayRental: z.boolean().default(false),
   insurance: z.boolean().default(false),
-  baseDailyPrice: z.number().positive("Daily price must be positive"),
-  baseWeeklyPrice: z.number().positive().optional(),
-  baseMonthlyPrice: z.number().positive().optional(),
-  chauffeurDailyPrice: z.number().positive().optional(),
+  baseDailyPrice: z.number().min(10, "Daily price must be at least AED 10"),
+  // Optional periods: empty / 0 / placeholder values (< 10) are stored as
+  // null, which hides that price on the site. The old form forced a positive
+  // number, so editors typed 1 and the site showed "AED 1 / month".
+  baseWeeklyPrice: optionalPrice,
+  baseMonthlyPrice: optionalPrice,
+  chauffeurDailyPrice: optionalPrice,
   description: z.string().optional(),
   highlights: z.array(z.string()).optional(),
   color: z.string().optional(),
@@ -147,6 +155,9 @@ export const createCarSchema = z.object({
   seo_description: z.string().optional(),
   seo_keywords: z.string().optional(),
   canonical: z.string().optional(),
+  // Extra categories the car is also listed under (e.g. a coupe that is
+  // also a sports car).
+  extraCategoryIds: z.array(z.string()).optional(),
 });
 
 export type TCreateCar = z.infer<typeof createCarSchema>
@@ -359,7 +370,10 @@ export type TUpdateAdminUser = z.infer<typeof updateAdminUserSchema>;
 export const metaDataSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().min(1, "Description is required"),
-  keywords: z.string().min(1, "Keywords is required"),
+  // Google ignores the keywords meta tag; kept optional for other engines.
+  keywords: z.string().default(""),
+  ogImage: z.string().nullable().optional(),
+  noindex: z.boolean().optional(),
   page: z.enum(
     [
       PAGE_METATAGS.HOME,

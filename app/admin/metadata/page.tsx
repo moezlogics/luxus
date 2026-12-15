@@ -1,272 +1,143 @@
 "use client";
 
 import { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
+import { API } from "@/lib/api";
+import type { TMetaData } from "@/lib/validations";
+import { PAGE_METATAGS } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Edit, Trash2 } from "lucide-react";
-import { useAdminTranslation } from "@/lib/admin-translations";
-import { sentanceCase } from "@/lib/utils";
-import { PAGE_METATAGS } from "@/lib/constants";
-import { useForm } from "react-hook-form";
-import { metaDataSchema, TMetaData } from "@/lib/validations";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { API } from "@/lib/api";
-import { toast } from "sonner";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { AdminHeader, Field, ImageField, LoadingRows, errorMessage } from "@/components/admin/cms/kit";
+import { cn } from "@/lib/utils";
 
-const categoryTypes = [
-    PAGE_METATAGS.CARS,
-    PAGE_METATAGS.ABOUT,
-    PAGE_METATAGS.PRIVACY_POLICY,
-    PAGE_METATAGS.TERMS_CONDITIONS,
-    PAGE_METATAGS.BLOGS,
-    PAGE_METATAGS.CONTACT,
-    PAGE_METATAGS.HOME,
-    PAGE_METATAGS.TERMS_OF_USE,
-    PAGE_METATAGS.BRANDS,
-    PAGE_METATAGS.CATEGORIES,
-    PAGE_METATAGS.RENT_WITH_DRIVER,
+type Row = TMetaData & { ogImage?: string | null; noindex?: boolean };
+
+/** Listing pages whose title and description come from this screen. */
+const PAGES: { key: TMetaData["page"]; name: string; path: string }[] = [
+  { key: PAGE_METATAGS.HOME, name: "Homepage", path: "/" },
+  { key: PAGE_METATAGS.CARS, name: "All cars", path: "/cars" },
+  { key: PAGE_METATAGS.BRANDS, name: "Brands", path: "/brands" },
+  { key: PAGE_METATAGS.CATEGORIES, name: "Car types", path: "/categories" },
+  { key: PAGE_METATAGS.RENT_WITH_DRIVER, name: "Car with driver", path: "/car-with-driver" },
+  { key: PAGE_METATAGS.BLOGS, name: "Blog", path: "/blog" },
+  { key: PAGE_METATAGS.CONTACT, name: "Contact", path: "/company/contact" },
 ];
+const TITLE_MAX = 60;
+const DESC_MAX = 155;
 
-const defaultValues: TMetaData = {
-    description: "",
-    keywords: "",
-    page: PAGE_METATAGS.HOME,
-    title: "",
-    canonical: "",
+function Counter({ n, max }: { n: number; max: number }) {
+  return <span className={cn("tabular-nums", n > max ? "text-red-600" : n > max - 10 ? "text-amber-600" : "text-muted-foreground")}>{n}/{max}</span>;
 }
 
-export default function AdminCategories() {
-    const { t } = useAdminTranslation();
-    const [showForm, setShowForm] = useState(false);
-    const [edit, setEdit] = useState<TMetaData | null>(null);
+export default function MetadataPage() {
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-metadata"],
+    queryFn: () => API.queryGet<Row[]>({ url: "/api/admin/metadata", auth: true }),
+  });
 
-    const { data, isLoading, refetch } = useQuery({
-        queryKey: ['admin-metadata'],
-        queryFn: () => API.queryGet<TMetaData[]>({ url: '/api/admin/metadata', auth: true }),
-    })
-
-    const { mutate: mutateMetadata } = useMutation({
-        mutationFn: (data: TMetaData) => API.queryPost<TMetaData>({ url: '/api/admin/metadata', payload: data, auth: true }),
-        onSuccess: () => {
-            toast.success("Metadata updated successfully")
-            refetch()
-            form.reset(defaultValues)
-            setEdit(null)
-            setShowForm(false)
-        },
-        onError: (error) => {
-            toast.error(error.message)
+  return (
+    <div className="max-w-4xl">
+      <AdminHeader
+        title="Page titles"
+        description={
+          <>
+            The title and description Google shows for each main page. Car, brand, category and article pages have their own SEO fields in
+            their editors. About, privacy and terms are edited in <Link href="/admin/pages" className="underline">Pages</Link>. Arabic versions
+            are in <Link href="/admin/translations?kind=metadata" className="underline">Arabic translations</Link>.
+          </>
         }
-    })
-
-    const { mutate: mutateDelete } = useMutation({
-        mutationFn: (page: string) => API.queryDelete({ url: `/api/admin/metadata?page=${page}`, auth: true }),
-        onSuccess: () => {
-            toast.success("Metadata deleted successfully")
-            refetch()
-        },
-        onError: (error) => {
-            toast.error(error.message)
-        }
-    })
-
-    const form = useForm({
-        defaultValues: defaultValues,
-        resolver: zodResolver(metaDataSchema),
-    })
-
-    const handleSubmit = (data: TMetaData) => {
-        mutateMetadata(data)
-    }
-
-    const metadatas = data || []
-
-    return (
-        <div>
-            <div className="flex justify-between items-center mb-6">
-                <h1 className="text-3xl font-bold">Metadata</h1>
-                <Button onClick={() => {
-                    setShowForm(true)
-                    form.reset(defaultValues)
-                }}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Metadata
-                </Button>
-            </div>
-
-            {showForm && (
-                <Card className="mb-6">
-                    <CardHeader>
-                        <CardTitle>
-                            {edit
-                                ? "Edit Metadata"
-                                : "Add New Metadata"
-                            }
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <Form {...form}>
-                            <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
-                                <FormField
-                                    control={form.control}
-                                    name="title"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Title</FormLabel>
-                                            <FormControl>
-                                                <Input
-                                                    {...field}
-                                                    value={field?.value || ''}
-                                                    className="mt-1 block w-full"
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="keywords"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Keywords (comma separated)</FormLabel>
-                                            <FormControl>
-                                                <Input
-                                                    {...field}
-                                                    value={field?.value || ''}
-                                                    className="mt-1 block w-full"
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="page"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Page ( will update if already exists)</FormLabel>
-                                            <FormControl>
-                                                <Select {...field} onValueChange={(val) => field.onChange(val)}>
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder="Select page" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectGroup>
-                                                            {categoryTypes.map((type) => (
-                                                                <SelectItem key={type} value={type}>
-                                                                    {sentanceCase(type)}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectGroup>
-                                                    </SelectContent>
-                                                </Select>
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="description"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Description</FormLabel>
-                                            <FormControl>
-                                                <Textarea
-                                                    {...field}
-                                                    value={field?.value || ''}
-                                                    className="mt-1 block w-full"
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="canonical"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Canonical URL (optional)</FormLabel>
-                                            <FormControl>
-                                                <Input
-                                                    {...field}
-                                                    value={field?.value || ''}
-                                                    className="mt-1 block w-full"
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <div className="flex gap-2">
-                                    <Button type="submit">{t("admin.save")}</Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => {
-                                            setShowForm(false);
-                                            setEdit(null)
-                                            form.reset(defaultValues)
-                                        }}>
-                                        {t("admin.cancel")}
-                                    </Button>
-                                </div>
-                            </form>
-                        </Form>
-                    </CardContent>
-                </Card>
-            )}
-
-            {isLoading ? (
-                <div>{t("admin.loading")}</div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {metadatas.length === 0 && <div>No metadata found</div>}
-                    {metadatas.map((metadata) => (
-                        <Card key={metadata.page}>
-                            <CardHeader>
-                                <CardTitle>{metadata.page}</CardTitle>
-                                <p className="text-sm text-muted-foreground">{metadata.title}</p>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="flex gap-2">
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => {
-                                            setEdit(metadata);
-                                            form.reset(metadata)
-                                            setShowForm(true)
-                                        }}>
-                                        <Edit className="h-4 w-4 mr-2" />
-                                        {t("admin.edit")}
-                                    </Button>
-                                    <Button
-                                        variant="destructive"
-                                        size="sm"
-                                        onClick={() => {
-                                            if (window.confirm("Are you sure you want to delete this metadata?")) {
-                                                mutateDelete(metadata.page)
-                                            }
-                                        }}>
-                                        <Trash2 className="h-4 w-4 mr-2" />
-                                        {t("admin.delete")}
-                                    </Button>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            )}
+      />
+      {isLoading ? (
+        <LoadingRows rows={7} />
+      ) : (
+        <div className="space-y-4">
+          {PAGES.map((p) => (
+            <MetaCard key={p.key} page={p} row={data?.find((r) => r.page === p.key)} />
+          ))}
         </div>
-    );
+      )}
+    </div>
+  );
+}
+
+function MetaCard({ page, row }: { page: (typeof PAGES)[number]; row?: Row }) {
+  const qc = useQueryClient();
+  const initial = {
+    title: row?.title ?? "",
+    description: row?.description ?? "",
+    ogImage: row?.ogImage ?? "",
+    noindex: row?.noindex ?? false,
+  };
+  const [v, setV] = useState(initial);
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial);
+
+  const save = useMutation({
+    mutationFn: () =>
+      API.queryPost({
+        url: "/api/admin/metadata",
+        auth: true,
+        payload: { page: page.key, title: v.title.trim(), description: v.description.trim(), keywords: row?.keywords ?? "", ogImage: v.ogImage || null, noindex: v.noindex },
+      }),
+    onSuccess: () => {
+      toast.success(`${page.name} saved`);
+      qc.invalidateQueries({ queryKey: ["admin-metadata"] });
+    },
+    onError: (e) => toast.error(errorMessage(e, "Could not save")),
+  });
+
+  return (
+    <section className="rounded-xl border p-4 sm:p-5">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">{page.name}</h2>
+          <a href={page.path} target="_blank" rel="noopener" className="text-xs text-muted-foreground hover:underline">
+            luxuscarrental.com{page.path === "/" ? "" : page.path}
+          </a>
+        </div>
+        {!row && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Using the default text</span>}
+      </div>
+
+      <div className="mb-4 rounded-lg bg-muted/50 p-3" aria-label="Google preview">
+        <p className="truncate text-xs text-muted-foreground">luxuscarrental.com{page.path === "/" ? "" : ` › ${page.path.slice(1).replace(/\//g, " › ")}`}</p>
+        <p className="truncate text-[17px] leading-6 text-[#1a0dab]">{v.title || "Title not set"}</p>
+        <p className="line-clamp-2 text-sm text-muted-foreground">{v.description || "Description not set"}</p>
+      </div>
+
+      <div className="grid gap-4">
+        <Field label="Title" hint={<Counter n={v.title.length} max={TITLE_MAX} />}>
+          <Input value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} />
+        </Field>
+        <Field label="Description" hint={<Counter n={v.description.length} max={DESC_MAX} />}>
+          <Textarea value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} rows={3} />
+        </Field>
+        <Field label="Share image (optional, 1200×630)" hint="Shown when the page is shared on WhatsApp or social media. Leave empty to use the default from Settings.">
+          <ImageField value={v.ogImage} onChange={(url) => setV({ ...v, ogImage: url })} previewClassName="w-32" />
+        </Field>
+        <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+          <div>
+            <p className="text-sm font-medium">Hide from Google</p>
+            <p className="text-xs text-muted-foreground">Only for pages that should not appear in search results.</p>
+          </div>
+          <Switch checked={v.noindex} onCheckedChange={(c) => setV({ ...v, noindex: c })} />
+        </div>
+      </div>
+
+      {dirty && (
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setV(initial)} disabled={save.isPending}>
+            Discard
+          </Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending || !v.title.trim() || !v.description.trim()}>
+            {save.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+            Save
+          </Button>
+        </div>
+      )}
+    </section>
+  );
 }

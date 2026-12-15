@@ -1,85 +1,68 @@
-import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
-import BrandsSchema from "@/components/seo/BrandsSchema";
-import { Link } from "@/i18n/routing";
-import { getBrands } from '@/lib/data/brands';
 import Image from "next/image";
-import { ChevronRight, Home } from "lucide-react";
-import { getImageUrl, stripHtml } from "@/lib/utils";
+import type { Metadata } from "next";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Link } from "@/i18n/routing";
+import { getBrandsWithCounts } from "@/lib/queries/catalog";
+import { getPageMeta } from "@/lib/queries/site";
+import { isTranslated, tr, type Locale } from "@/lib/i18n-content";
+import { buildMetadata } from "@/lib/seo";
+import { itemListSchema } from "@/lib/schema";
+import { absoluteUrl, localePath, mediaUrl } from "@/lib/url";
+import { JsonLd } from "@/components/site/JsonLd";
+import { Breadcrumbs, PageHeader } from "@/components/site/ui";
 
-import { getMetaData } from '@/lib/data/meta-data';
-import { formatMetadata } from '@/lib/utils';
-import { PAGE_METATAGS } from "@/lib/constants";
-import { Metadata } from 'next';
+type Props = { params: Promise<{ locale: Locale }> };
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-    const { locale } = await params;
-    const meta = await getMetaData(PAGE_METATAGS.BRANDS)
-    return formatMetadata(meta, '/brands', locale)
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale } = await params;
+  const [meta, t] = await Promise.all([getPageMeta("BRANDS"), getTranslations({ locale, namespace: "brands" })]);
+  return buildMetadata({
+    locale,
+    path: "/brands",
+    title: (meta && tr<string>(meta, "title", locale)) || t("title"),
+    description: (meta && tr<string>(meta, "description", locale)) || t("subtitle"),
+    keywords: meta ? tr<string>(meta, "keywords", locale) : null,
+    image: meta?.ogImage,
+    arabicReady: isTranslated("metadata", meta),
+    noindex: meta?.noindex,
+  });
 }
 
-export default async function BrandsPage({
-    params,
-}: {
-    params: Promise<{ locale: string }>;
-}) {
-    const { locale } = await params;
-    const brands = await getBrands();
+export default async function BrandsPage({ params }: Props) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const [t, tc, brands] = await Promise.all([getTranslations("brands"), getTranslations("common"), getBrandsWithCounts()]);
 
-    return (
-        <div className="bg-background">
-            <BrandsSchema brands={brands} locale={locale} />
-            <Header />
-            <main className="container mx-auto px-6 lg:px-12 py-12">
-                <div className="mb-12">
-                    <h1 className="text-3xl font-bold mb-2">
-                        Car Brands
-                    </h1>
-                    <p className="text-muted-foreground">
-                        Explore our premium selection of car brands
-                    </p>
-                </div>
+  return (
+    <div className="container pb-8">
+      <PageHeader title={t("title")} subtitle={t("subtitle")}>
+        <Breadcrumbs items={[{ name: t("breadcrumb"), path: "/brands" }]} locale={locale} />
+      </PageHeader>
 
-                {brands.length === 0 ? (
-                    <div className="text-center py-12">
-                        <p className="text-muted-foreground">No brands available</p>
-                    </div>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        {brands.map((b) => (
+          <li key={b.id}>
+            <Link
+              href={`/brands/${b.slug}`}
+              className="group flex h-full items-center gap-3 rounded-card bg-white p-3 ring-1 ring-line transition hover:shadow-lift hover:ring-ink/20 md:p-4"
+            >
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center md:h-14 md:w-14">
+                {b.logoUrl ? (
+                  <Image src={mediaUrl(b.logoUrl)} alt="" width={56} height={56} className="max-h-full w-auto object-contain" />
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                        {brands.map((brand) => (
-                            <Link
-                                key={brand.id}
-                                href={{ pathname: "/brands/[slug]", params: { slug: brand.slug } }}
-                                className="group"
-                            >
-                                <div className="bg-white rounded-lg shadow hover:shadow-lg transition-shadow p-6 h-full flex flex-col justify-between cursor-pointer">
-                                    {brand.logoUrl && (
-                                        <div className="mb-4 h-20 flex items-center justify-center">
-                                            <img
-                                                src={brand.logoUrl}
-                                                alt={brand.name}
-                                                className="max-h-full max-w-full object-contain group-hover:scale-110 transition-transform"
-                                            />
-                                        </div>
-                                    )}
-                                    <div>
-                                        <h3 className="text-lg font-semibold group-hover:text-blue-600 transition-colors">
-                                            {brand.name}
-                                        </h3>
-                                        <p className="text-sm text-muted-foreground mt-2 line-clamp-2">
-                                            {stripHtml(brand.description || '')}
-                                        </p>
-                                        <p className="text-sm text-blue-600 mt-3 font-medium">
-                                            {brand._count.cars} {brand._count.cars === 1 ? 'car' : 'cars'} available
-                                        </p>
-                                    </div>
-                                </div>
-                            </Link>
-                        ))}
-                    </div>
+                  <span className="font-wide text-[18px] font-semibold text-ink">{b.name.slice(0, 2)}</span>
                 )}
-            </main>
-            <Footer />
-        </div>
-    );
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold text-ink">{b.name}</span>
+                <span className="block text-[13px] text-steel">{tc("carsCount", { count: b.carCount })}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <JsonLd data={itemListSchema(brands.map((b) => absoluteUrl(localePath(`/brands/${b.slug}`, locale))))} />
+    </div>
+  );
 }

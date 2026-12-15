@@ -1,88 +1,114 @@
-import { Header } from '@/components/Header'
-import SearchComponent from '@/components/search/search'
-import { getBrandBySlug, getBrands } from '@/lib/data/brands'
-import { stripHtml } from '@/lib/utils'
-import { getCategory } from '@/lib/data/category'
-import { getActiveContacts } from '@/lib/data/contact'
-import { Footer } from '@/components/Footer'
-import Translated from '@/components/translated'
-import { notFound } from 'next/navigation'
-import { Metadata } from 'next'
-import '../../../rich-text.css';
+import Image from "next/image";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Link } from "@/i18n/routing";
+import { getBrandBySlug, getBrandsWithCounts, listCars } from "@/lib/queries/catalog";
+import { getContactInfo, getSiteSettings } from "@/lib/queries/site";
+import { isNative, isTranslated, tr, type Locale } from "@/lib/i18n-content";
+import { buildMetadata, plainText } from "@/lib/seo";
+import { itemListSchema } from "@/lib/schema";
+import { absoluteUrl, canonicalOverride, localePath, mediaUrl } from "@/lib/url";
+import { makeCarLinker } from "@/lib/car-links";
+import { CarGrid } from "@/components/site/CarGrid";
+import { JsonLd } from "@/components/site/JsonLd";
+import { Breadcrumbs, EnglishOnlyNotice, PageHeader } from "@/components/site/ui";
 
-type Props = {
-    params: Promise<{ locale: string; slug: string }>
+type Props = { params: Promise<{ locale: Locale; slug: string }> };
+
+export const dynamicParams = true;
+export function generateStaticParams() {
+  return [];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-    const { slug, locale } = await params;
-    const brand = await getBrandBySlug(slug);
-    
-    if (!brand) return {};
-
-    const title = `${brand.seo_title || brand.name}`;
-    const description = brand.seo_description || stripHtml(brand.description || '') || `Rent premium ${brand.name} cars in Dubai.`;
-
-    return {
-        title,
-        description,
-        keywords: brand.seo_keywords || brand.name,
-        alternates: {
-            canonical: brand.canonical || `${process.env.NEXT_PUBLIC_APP_URL || 'https://luxuscarrental.com'}/brands/${brand.slug}`,
-            languages: {
-                en: `${process.env.NEXT_PUBLIC_APP_URL || 'https://luxuscarrental.com'}/en/brands/${brand.slug}`,
-                ar: `${process.env.NEXT_PUBLIC_APP_URL || 'https://luxuscarrental.com'}/ar/brands/${brand.slug}`,
-            }
-        },
-        robots: {
-            index: true,
-            follow: true,
-        },
-        openGraph: {
-            title: brand.seo_title || brand.name,
-            description,
-            images: brand.logoUrl ? [brand.logoUrl] : [],
-        }
-    }
+  const { locale, slug } = await params;
+  const brand = await getBrandBySlug(slug);
+  if (!brand) return {};
+  const [t, cars] = await Promise.all([getTranslations({ locale, namespace: "brands" }), listCars({ brand: slug, perPage: 1 })]);
+  return buildMetadata({
+    locale,
+    path: `/brands/${brand.slug}`,
+    title: tr<string>(brand, "seo_title", locale) || t("brandTitle", { brand: brand.name }),
+    description:
+      tr<string>(brand, "seo_description", locale) ||
+      plainText(tr<string>(brand, "description", locale)) ||
+      t("brandIntro", { brand: brand.name, count: cars.total }),
+    keywords: tr<string>(brand, "seo_keywords", locale),
+    image: cars.cars[0]?.image || brand.logoUrl,
+    arabicReady: isTranslated("brand", brand),
+    canonicalPath: canonicalOverride(brand.canonical, `/brands/${brand.slug}`),
+    // A brand without cars is a thin page: keep it out of the index.
+    noindex: cars.total === 0,
+  });
 }
 
-export default async function BrandSlugPage({ params }: Props) {
-    const { slug } = await params;
-    const brand = await getBrandBySlug(slug);
+export default async function BrandPage({ params }: Props) {
+  const { locale, slug } = await params;
+  setRequestLocale(locale);
+  const brand = await getBrandBySlug(slug);
+  if (!brand) notFound();
 
-    if (!brand) {
-        notFound();
-    }
+  const [t, tn, result, brands, settings, contact] = await Promise.all([
+    getTranslations("brands"),
+    getTranslations("nav"),
+    listCars({ brand: slug, perPage: 60 }),
+    getBrandsWithCounts(),
+    getSiteSettings(),
+    getContactInfo(),
+  ]);
+  const linker = makeCarLinker(settings, contact, locale);
+  const description = tr<string>(brand, "description", locale);
+  const native = isNative(brand, "description", locale);
+  const others = brands.filter((b) => b.slug !== brand.slug);
 
-    const brands = getBrands();
-    const categories = getCategory();
-    const contacts = getActiveContacts();
+  return (
+    <div className="container pb-8">
+      <PageHeader title={t("brandTitle", { brand: brand.name })} subtitle={t("brandIntro", { brand: brand.name, count: result.total })}>
+        <Breadcrumbs items={[{ name: tn("brands"), path: "/brands" }, { name: brand.name, path: `/brands/${brand.slug}` }]} locale={locale} />
+        {brand.logoUrl && (
+          <Image src={mediaUrl(brand.logoUrl)} alt={brand.name} width={64} height={64} className="mt-5 h-12 w-auto object-contain md:h-14" />
+        )}
+      </PageHeader>
 
-    return (
-        <div className='bg-background'>
-            <Header />
-            <div className="mx-auto px-4 md:pb-8 pt-2">
-                <div className="md:mb-1">
-                    <h1 className="text-base md:text-2xl font-bold text-foreground capitalize">
-                        {brand.name}
-                    </h1>
-                    <div className="text-muted-foreground text-base hidden sm:block">
-                        <Translated translationKey="search.browseSelection" fallback="Browse our premium selection of rental vehicles" />
-                    </div>
-                </div>
-                <SearchComponent
-                    brands={brands}
-                    categories={categories}
-                    contacts={contacts}
-                    defaultFilters={{ brandId: brand.id }}
-                />
-                {brand.description && (
-                    <div className="mt-8 prose prose-sm sm:prose max-w-none text-muted-foreground editor">
-                        <div dangerouslySetInnerHTML={{ __html: brand.description }} />
-                    </div>
-                )}
-            </div>
-            <Footer />
+      {result.cars.length ? (
+        <CarGrid cars={result.cars} linker={linker} />
+      ) : (
+        <div className="rounded-card bg-white px-6 py-12 text-center ring-1 ring-line">
+          <p className="font-wide text-[20px] font-bold text-ink">{t("empty", { brand: brand.name })}</p>
+          <Link href="/cars" className="mt-5 inline-flex h-12 items-center rounded-full bg-asphalt px-6 text-[15px] font-bold text-white">
+            {t("browseAll")}
+          </Link>
         </div>
-    )
+      )}
+
+      {plainText(description, 40) && (
+        <section className="mt-10 max-w-4xl rounded-card bg-white p-5 ring-1 ring-line sm:p-8 md:mt-14">
+          {!native && <EnglishOnlyNotice className="mb-5" />}
+          <div className="rich" lang={native ? undefined : "en"} dir={native ? undefined : "ltr"} dangerouslySetInnerHTML={{ __html: description }} />
+        </section>
+      )}
+
+      {others.length > 0 && (
+        <nav className="mt-10 md:mt-14" aria-labelledby="other-brands">
+          <h2 id="other-brands" className="font-wide text-[22px] font-bold text-ink">
+            {t("otherBrands")}
+          </h2>
+          <ul className="mt-4 flex flex-wrap gap-2">
+            {others.map((b) => (
+              <li key={b.id}>
+                <Link href={`/brands/${b.slug}`} className="inline-flex h-10 items-center rounded-full bg-white px-4 text-[14px] font-semibold text-ink ring-1 ring-line hover:ring-ink/25">
+                  {b.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
+      {result.cars.length > 0 && (
+        <JsonLd data={itemListSchema(result.cars.map((c) => absoluteUrl(localePath(`/cars/${c.slug}`, locale))))} />
+      )}
+    </div>
+  );
 }

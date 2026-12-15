@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { createBrandSchema } from "@/lib/validations";
 import { successResponse, errorResponse } from "@/lib/utils";
 import { saveBrandLogo, validateFile, deleteBrandLogo } from "@/lib/upload";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - List all brands
 async function getBrands(req: AuthenticatedRequest) {
@@ -90,7 +90,7 @@ async function createBrand(req: AuthenticatedRequest) {
         logoUrl,
       },
     });
-    revalidateTag('brand', 'max');
+    invalidate(TAGS.brands);
 
     return NextResponse.json(
       successResponse(brand, "Brand created successfully"),

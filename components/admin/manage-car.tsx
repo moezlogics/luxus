@@ -28,6 +28,7 @@ import { Checkbox } from "../ui/checkbox";
 import { toast } from "sonner";
 import { cn, parseFloatFromString, getImageUrl } from "@/lib/utils";
 import CarImagesComponent from "./car-image";
+import { useCarAutoTranslate } from "./arabic-auto-translate";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "../ui/textarea";
 import { RTE } from "./RTE";
@@ -53,9 +54,10 @@ const initalValues: TCreateCar = {
     hasLeatherSeats: true,
     hasBackupCamera: true,
     baseDailyPrice: 0,
-    baseWeeklyPrice: undefined,
-    baseMonthlyPrice: undefined,
-    chauffeurDailyPrice: undefined,
+    baseWeeklyPrice: null,
+    baseMonthlyPrice: null,
+    chauffeurDailyPrice: null,
+    extraCategoryIds: [],
     description: "",
     highlights: [""],
     color: "",
@@ -100,6 +102,8 @@ export default function ManageCarComponent({ car, id }: ManageCarComponentProps)
         queryFn: () => API.queryGet<CarCategory[]>({ url: '/api/admin/categories', auth: true })
     })
 
+    const arabic = useCarAutoTranslate()
+
     const { mutate, status } = useMutation({
         mutationFn: (data: TCreateCar) => id ?
             API.queryPut<Car>({
@@ -113,6 +117,7 @@ export default function ManageCarComponent({ car, id }: ManageCarComponentProps)
                 auth: true
             }),
         onSuccess: (car) => {
+            arabic.afterSave(car?.id ?? id)
             if (selectedFiles.length > 0 && !id) {
                 const imageFormData = new FormData();
                 selectedFiles.forEach((file) => {
@@ -154,6 +159,7 @@ export default function ManageCarComponent({ car, id }: ManageCarComponentProps)
     })
 
     const submit = (data: TCreateCar) => {
+        arabic.prepare()
         mutate(data)
     }
 
@@ -323,6 +329,42 @@ export default function ManageCarComponent({ car, id }: ManageCarComponentProps)
                                             <FormMessage />
                                         </FormItem>
                                     )}
+                                />
+                                <FormField
+                                    control={form.control}
+                                    name="extraCategoryIds"
+                                    render={({ field }) => {
+                                        const main = form.watch("categoryId")
+                                        const selected = new Set(field.value ?? [])
+                                        return (
+                                            <FormItem className="md:col-span-2">
+                                                <FormLabel>Also show in</FormLabel>
+                                                <p className="text-xs text-muted-foreground">Extra categories this car belongs to, e.g. a coupe that is also a sports car. The car stays in its main category.</p>
+                                                <div className="flex flex-wrap gap-2 pt-1">
+                                                    {(categories || []).filter((c) => c.id !== main).map((c) => {
+                                                        const on = selected.has(c.id)
+                                                        return (
+                                                            <button
+                                                                key={c.id}
+                                                                type="button"
+                                                                aria-pressed={on}
+                                                                onClick={() => {
+                                                                    const next = new Set(selected)
+                                                                    if (on) next.delete(c.id)
+                                                                    else next.add(c.id)
+                                                                    field.onChange([...next])
+                                                                }}
+                                                                className={on ? "rounded-full border border-foreground bg-foreground px-3 py-1 text-sm text-background" : "rounded-full border px-3 py-1 text-sm hover:bg-accent"}
+                                                            >
+                                                                {c.name}
+                                                            </button>
+                                                        )
+                                                    })}
+                                                </div>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )
+                                    }}
                                 />
                                 <FormField
                                     control={form.control}
@@ -830,7 +872,7 @@ export default function ManageCarComponent({ car, id }: ManageCarComponentProps)
                                         <FormItem>
                                             <FormLabel>{t("admin.weeklyPrice")}</FormLabel>
                                             <FormControl>
-                                                <Input {...field} type="number" onChange={(e) => field.onChange(parseFloatFromString(e.target.value || ""))} step="0.01" placeholder="e.g., 8000" />
+                                                <Input {...field} value={field.value ?? ""} type="number" min="0" onChange={(e) => field.onChange(e.target.value === "" ? null : Number(e.target.value))} step="0.01" placeholder="Leave empty if not offered" />
                                             </FormControl>
                                             <FormMessage />
                                         </FormItem>
@@ -843,7 +885,7 @@ export default function ManageCarComponent({ car, id }: ManageCarComponentProps)
                                         <FormItem>
                                             <FormLabel>{t("admin.monthlyPrice")}</FormLabel>
                                             <FormControl>
-                                                <Input {...field} type="number" onChange={(e) => field.onChange(parseFloatFromString(e.target.value || ""))} step="0.01" placeholder="e.g., 25000" />
+                                                <Input {...field} value={field.value ?? ""} type="number" min="0" onChange={(e) => field.onChange(e.target.value === "" ? null : Number(e.target.value))} step="0.01" placeholder="Leave empty if not offered" />
                                             </FormControl>
                                             <FormMessage />
                                         </FormItem>
@@ -856,7 +898,7 @@ export default function ManageCarComponent({ car, id }: ManageCarComponentProps)
                                         <FormItem>
                                             <FormLabel>{t("admin.chauffeurDailyPrice")}</FormLabel>
                                             <FormControl>
-                                                <Input {...field} type="number" onChange={(e) => field.onChange(parseFloatFromString(e.target.value || ""))} step="0.01" placeholder="e.g., 1500" />
+                                                <Input {...field} value={field.value ?? ""} type="number" min="0" onChange={(e) => field.onChange(e.target.value === "" ? null : Number(e.target.value))} step="0.01" placeholder="Leave empty if not offered" />
                                             </FormControl>
                                             <FormMessage />
                                         </FormItem>

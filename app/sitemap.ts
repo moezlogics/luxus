@@ -1,127 +1,79 @@
-import { MetadataRoute } from 'next';
-import { prisma } from '@/lib/prisma';
-import { METADATA_BASE_URL } from '@/lib/utils';
+import type { MetadataRoute } from "next";
+import { prisma } from "@/lib/prisma";
+import { getAllCarSlugs, getBrandsWithCounts, getCategoriesWithCounts } from "@/lib/queries/catalog";
+import { getAllCmsPages, getAllPostSlugs } from "@/lib/queries/content";
+import { absoluteUrl, mediaUrl } from "@/lib/url";
 
+export const revalidate = 3600;
+
+type Entry = MetadataRoute.Sitemap[number];
+
+/**
+ * One URL per page. The language is a visitor setting kept in a cookie, so
+ * each page appears once, as the URL Google crawls (English).
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-    const baseUrl = METADATA_BASE_URL;
+  const [cars, brands, categories, posts, pages, metas] = await Promise.all([
+    getAllCarSlugs(),
+    getBrandsWithCounts(),
+    getCategoriesWithCounts(),
+    getAllPostSlugs(),
+    getAllCmsPages(),
+    prisma.metadata.findMany(),
+  ]);
 
-    // Helper to generate alternate links for a given path
-    const getSitemapEntry = (path: string, lastModified: Date, changeFrequency: any, priority: number) => {
-        const normalizedPath = path === '/' ? '' : path.startsWith('/') ? path : `/${path}`;
-        const locales = ['en', 'ar'];
-        
-        // Return an array of entries, one for each locale.
-        // Google supports single url with alternates, or multiple. Next-intl recommends
-        // outputting the main URL for the default locale, and defining alternates.
-        
-        return locales.map(locale => ({
-            url: `${baseUrl}/${locale}${normalizedPath}`,
-            lastModified,
-            changeFrequency,
-            priority,
-        }));
+  const out: MetadataRoute.Sitemap = [];
+  const add = (path: string, opts: { lastModified?: Date; images?: (string | null | undefined)[]; priority?: number }) => {
+    const images = (opts.images || []).filter(Boolean).map((src) => absoluteUrl(mediaUrl(src)));
+    const entry: Entry = {
+      url: absoluteUrl(path),
+      lastModified: opts.lastModified,
+      priority: opts.priority,
+      images: images.length ? images : undefined,
     };
+    out.push(entry);
+  };
 
-    // Fetch all active cars
-    const cars = await prisma.car.findMany({
-        where: {
-            status: 'ACTIVE',
-            deletedAt: null,
-        },
-        select: {
-            slug: true,
-            updatedAt: true,
-        },
-    });
+  const meta = new Map(metas.map((m) => [m.page, m]));
+  const listing = (key: string, path: string, priority: number) => {
+    const m = meta.get(key);
+    if (m?.noindex) return;
+    add(path, { lastModified: m?.updatedAt, priority });
+  };
 
-    // Fetch all active categories
-    const categories = await prisma.carCategory.findMany({
-        where: {
-            isActive: true,
-            deletedAt: null,
-        },
-        select: {
-            id: true,
-            slug: true,
-            updatedAt: true,
-        },
-    });
+  listing("HOME", "/", 1);
+  listing("CARS", "/cars", 0.9);
+  listing("BRANDS", "/brands", 0.7);
+  listing("CATEGORIES", "/categories", 0.7);
+  listing("RENT_WITH_DRIVER", "/car-with-driver", 0.8);
+  listing("BLOGS", "/blog", 0.6);
+  listing("CONTACT", "/company/contact", 0.5);
 
-    // Fetch all active brands
-    const brands = await prisma.carBrand.findMany({
-        where: {
-            isActive: true,
-            deletedAt: null,
-        },
-        select: {
-            id: true,
-            slug: true,
-            updatedAt: true,
-        },
-    });
+  for (const p of pages) {
+    const path =
+      p.systemKey === "about"
+        ? "/company/about"
+        : p.systemKey && ["privacy-policy", "terms-conditions", "terms-of-use"].includes(p.systemKey)
+          ? `/legal/${p.systemKey}`
+          : p.systemKey
+            ? null
+            : `/${p.slug}`;
+    if (!path) continue;
+    add(path, { lastModified: p.updatedAt, priority: path.startsWith("/legal") ? 0.2 : 0.5 });
+  }
 
-    // Fetch all active blog posts
-    const blogs = await prisma.blog.findMany({
-        where: {
-            draft: false,
-        },
-        select: {
-            id: true,
-            slug: true,
-            updatedAt: true,
-        },
-    });
+  for (const c of cars) {
+    add(`/cars/${c.slug}`, { lastModified: c.updatedAt, images: c.images.map((i) => i.url), priority: 0.8 });
+  }
+  for (const b of brands) {
+    add(`/brands/${b.slug}`, { lastModified: b.updatedAt, priority: 0.7 });
+  }
+  for (const c of categories) {
+    add(`/categories/${c.slug}`, { lastModified: c.updatedAt, priority: 0.7 });
+  }
+  for (const p of posts) {
+    add(`/blog/${p.slug}`, { lastModified: p.updatedAt, images: [p.cover], priority: 0.5 });
+  }
 
-    // Fetch all active custom pages
-    const pages = await prisma.page.findMany({
-        where: {
-            isPublished: true,
-            deletedAt: null,
-        },
-        select: {
-            slug: true,
-            updatedAt: true,
-        },
-    });
-
-    // Static routes
-    const staticRoutes = [
-        ...getSitemapEntry('/', new Date(), 'daily', 1),
-        ...getSitemapEntry('/cars', new Date(), 'daily', 0.9),
-        ...getSitemapEntry('/brands', new Date(), 'weekly', 0.8),
-        ...getSitemapEntry('/categories', new Date(), 'weekly', 0.8),
-        ...getSitemapEntry('/blog', new Date(), 'weekly', 0.7),
-        ...getSitemapEntry('/company/about', new Date(), 'monthly', 0.7),
-        ...getSitemapEntry('/company/contact', new Date(), 'monthly', 0.7),
-        ...getSitemapEntry('/legal/privacy-policy', new Date(), 'yearly', 0.5),
-        ...getSitemapEntry('/legal/terms-conditions', new Date(), 'yearly', 0.5),
-        ...getSitemapEntry('/legal/terms-of-use', new Date(), 'yearly', 0.5),
-    ];
-
-    // Car URLs
-    const carUrls = cars.flatMap((car) => 
-        getSitemapEntry(`/cars/${car.slug}`, car.updatedAt, 'weekly', 0.8)
-    );
-
-    // Category URLs
-    const categoryUrls = categories.flatMap((category) => 
-        getSitemapEntry(`/categories/${category.slug}`, category.updatedAt, 'weekly', 0.7)
-    );
-
-    // Brand URLs
-    const brandUrls = brands.flatMap((brand) => 
-        getSitemapEntry(`/brands/${brand.slug}`, brand.updatedAt, 'weekly', 0.7)
-    );
-
-    // Blog URLs
-    const blogUrls = blogs.flatMap((blog) => 
-        getSitemapEntry(`/blog/${blog.slug}`, blog.updatedAt, 'weekly', 0.6)
-    );
-
-    // Custom Page URLs
-    const customPageUrls = pages.flatMap((page: any) =>
-        getSitemapEntry(`/${page.slug}`, page.updatedAt, 'monthly', 0.5)
-    );
-
-    return [...staticRoutes, ...carUrls, ...categoryUrls, ...brandUrls, ...blogUrls, ...customPageUrls];
+  return out;
 }

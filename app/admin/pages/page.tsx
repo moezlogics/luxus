@@ -24,7 +24,17 @@ interface Page {
   seo_description?: string;
   seo_keywords?: string;
   canonical?: string;
+  systemKey?: string | null;
 }
+
+/** Built-in pages live at fixed addresses; their slug cannot change and they cannot be deleted. */
+const SYSTEM_PATHS: Record<string, string> = {
+  about: "/company/about",
+  "privacy-policy": "/legal/privacy-policy",
+  "terms-conditions": "/legal/terms-conditions",
+  "terms-of-use": "/legal/terms-of-use",
+};
+const pagePath = (p: Page) => (p.systemKey && SYSTEM_PATHS[p.systemKey]) || `/${p.slug}`;
 
 const defaultValues = {
   title: "",
@@ -135,7 +145,12 @@ export default function AdminPages() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold">Custom Pages</h1>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Pages</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            About, privacy and terms pages, plus your own landing pages (shown at luxuscarrental.com/your-slug).
+          </p>
+        </div>
         {!showForm && (
           <Button onClick={() => {
             setShowForm(true);
@@ -171,18 +186,21 @@ export default function AdminPages() {
                   <Label htmlFor="slug">Slug</Label>
                   <Input
                     id="slug"
-                    value={formData.slug}
+                    value={editingPage?.systemKey ? pagePath(editingPage) : formData.slug}
                     onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
                     placeholder="leave-empty-to-auto-generate"
+                    disabled={!!editingPage?.systemKey}
                   />
+                  {editingPage?.systemKey && <p className="text-xs text-muted-foreground">Built-in page: the address is fixed.</p>}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <Label>Page Content</Label>
                 <RTE
+                  key={editingPage?.id ?? "new"}
                   value={formData.content}
-                  onChange={(v: string) => setFormData({ ...formData, content: v })}
+                  onChange={(v: string) => setFormData((f) => ({ ...f, content: v }))}
                   minHeight="500px"
                 />
               </div>
@@ -263,14 +281,17 @@ export default function AdminPages() {
         <div className="grid grid-cols-1 gap-4">
           {pages.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground border rounded-lg">
-              No custom pages found.
+              No pages yet.
             </div>
           ) : (
             pages.map((page) => (
               <Card key={page.id} className="flex flex-col md:flex-row items-center justify-between p-4">
                 <div className="flex flex-col mb-4 md:mb-0">
                   <h3 className="font-bold text-lg">{page.title}</h3>
-                  <p className="text-sm text-muted-foreground">/{page.slug}</p>
+                  <a href={pagePath(page)} target="_blank" rel="noopener" className="text-sm text-muted-foreground hover:underline">
+                    {pagePath(page)}
+                  </a>
+                  {page.systemKey && <span className="mt-1 text-xs text-muted-foreground">Built-in page</span>}
                 </div>
                 <div className="flex items-center gap-4">
                   <div className={`px-2 py-1 rounded text-xs ${page.isPublished ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"}`}>
@@ -299,12 +320,15 @@ export default function AdminPages() {
                       <Edit className="h-4 w-4 mr-2" />
                       Edit
                     </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => handleDelete(page.id)}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {!page.systemKey && (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        aria-label="Delete page"
+                        onClick={() => handleDelete(page.id)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </Card>

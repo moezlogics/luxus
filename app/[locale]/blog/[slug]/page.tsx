@@ -1,254 +1,195 @@
-import { generateHTML } from '@tiptap/html/server';
-import Image from 'next/image';
-import '../../../rich-text.css';
-import { notFound } from 'next/navigation';
-import { getBlog, getRelatedBlogs } from '@/lib/data/blog';
-import { formatDate, getImageUrl } from '@/lib/utils';
-import { Calendar, Tag } from 'lucide-react';
-import { JSONContent } from '@tiptap/react';
-import { Metadata } from 'next';
-import BlogSchema from '@/components/seo/BlogSchema';
-import { Slug } from '@/components/blog/Slug';
-import Link from 'next/link';
+import Image from "next/image";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
+import { Link } from "@/i18n/routing";
+import { getBlogPost, getRelatedPosts } from "@/lib/queries/content";
+import { getSiteSettings } from "@/lib/queries/site";
+import { arabicValue, isTranslated, tr, type Locale } from "@/lib/i18n-content";
+import { buildMetadata, plainText } from "@/lib/seo";
+import { ORG_ID } from "@/lib/schema";
+import { absoluteUrl, canonicalOverride, localePath, mediaUrl } from "@/lib/url";
+import { renderRich } from "@/lib/rich-content";
+import { asDate } from "@/lib/dates";
+import { BlogCard } from "@/components/site/BlogCard";
+import { JsonLd } from "@/components/site/JsonLd";
+import { Breadcrumbs, EnglishOnlyNotice } from "@/components/site/ui";
 
-// Tiptap Extensions
-import StarterKit from '@tiptap/starter-kit';
-import LinkExtension from '@tiptap/extension-link';
-import TipTapImage from '@tiptap/extension-image';
-import { Table } from '@tiptap/extension-table';
-import TableRow from '@tiptap/extension-table-row';
-import TableCell from '@tiptap/extension-table-cell';
-import TableHeader from '@tiptap/extension-table-header';
+type Props = { params: Promise<{ locale: Locale; slug: string }> };
 
-type Params = Promise<{
-    slug: string;
-    locale: string;
-}>;
-
-// Helper to clean empty links and paragraphs
-const cleanEmptyHrefs = (html: string): string => {
-    if (!html) return '<p>No content available</p>';
-
-    return html
-        .replace(/<a\s+[^>]*?href=["']\s*["'][^>]*?>(.*?)<\/a>/gi, '$1')
-        .replace(/<a\s+[^>]*?href=["']#["'][^>]*?>(.*?)<\/a>/gi, '$1')
-        .replace(/<p>\s*<\/p>/g, '')
-        .replace(/<p><br><\/p>/g, '')
-        .trim();
-};
-
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-    const { slug, locale } = await params;
-    const blog = await getBlog(slug);
-
-    if (!blog) {
-        return { title: 'Blog Not Found' };
-    }
-
-    const currentPath = `/blog/${blog.slug}`;
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://luxuscarrental.com';
-
-    return {
-        title: blog.seo_title || blog.title,
-        description: blog.seo_description || blog.info,
-        keywords: blog.keywords?.join(', ') || '',
-        alternates: {
-            canonical: blog.canonical || `${baseUrl}${currentPath}`,
-            languages: {
-                en: `${baseUrl}/en${currentPath}`,
-                ar: `${baseUrl}/ar${currentPath}`,
-            }
-        },
-        openGraph: {
-            title: blog.seo_title || blog.title,
-            description: blog.seo_description || blog.info,
-            images: [getImageUrl(blog.cover) || ""],
-            type: 'article'
-        },
-    };
+export const dynamicParams = true;
+export function generateStaticParams() {
+  return [];
 }
 
-export default async function Page({ params }: { params: Params }) {
-    const { slug, locale } = await params;
-    const blog = await getBlog(slug);
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale, slug } = await params;
+  const post = await getBlogPost(slug);
+  if (!post) return {};
+  const arabic = locale === "ar" && isTranslated("blog", post);
+  const pick = (field: string) => (arabic ? arabicValue<string>(post, field) : undefined);
+  return buildMetadata({
+    locale,
+    path: `/blog/${post.slug}`,
+    title: pick("seo_title") || pick("title") || post.seo_title || post.title,
+    description: pick("seo_description") || pick("info") || post.seo_description || post.info,
+    keywords: post.keywords,
+    image: post.cover,
+    arabicReady: isTranslated("blog", post),
+    canonicalPath: canonicalOverride(post.canonical, `/blog/${post.slug}`),
+    type: "article",
+    publishedTime: asDate(post.publishedAt ?? post.createdAt).toISOString(),
+    modifiedTime: asDate(post.updatedAt).toISOString(),
+  });
+}
 
-    if (!blog) {
-        return notFound();
-    }
+export default async function BlogPostPage({ params }: Props) {
+  const { locale, slug } = await params;
+  setRequestLocale(locale);
+  const post = await getBlogPost(slug);
+  if (!post) notFound();
 
-    const tags = blog.tags || [];
-    const relatedBlogs = await getRelatedBlogs(slug, tags, 3);
+  const [t, format, settings, related] = await Promise.all([
+    getTranslations("blog"),
+    getFormatter(),
+    getSiteSettings(),
+    getRelatedPosts(post.slug, post.tags),
+  ]);
 
-    let htmlContent = '<p>No content available</p>';
+  // Arabic is shown only as a whole: a half-translated article reads worse
+  // than the English original.
+  const arabic = locale === "ar" && isTranslated("blog", post);
+  const title = arabic ? tr<string>(post, "title", locale) : post.title;
+  const doc = renderRich(arabic ? arabicValue(post, "content") : post.content);
+  const minutes = Math.max(1, Math.round(doc.words / 220));
+  const published = asDate(post.publishedAt ?? post.createdAt);
+  const modified = asDate(post.updatedAt);
+  const updated = modified.getTime() - published.getTime() > 86_400_000 ? modified : null;
+  const url = absoluteUrl(localePath(`/blog/${post.slug}`, locale));
+  const langProps = locale === "ar" && !arabic ? { lang: "en", dir: "ltr" as const } : {};
 
-    // Generate HTML from Tiptap JSON
-    if (blog.content) {
-        try {
-            const extensions = [
-                StarterKit.configure({
-                    heading: { levels: [1, 2, 3] },
-                    link: false, // Disable default link from StarterKit
-                }),
-                LinkExtension.configure({
-                    openOnClick: true,
-                    autolink: true,
-                    defaultProtocol: 'https',
-                    HTMLAttributes: {
-                        target: '_blank',
-                        rel: 'noopener noreferrer',
-                        class: 'tiptap-link',
-                    },
-                }),
-                TipTapImage.configure({
-                    HTMLAttributes: {
-                        class: 'rounded-lg my-2 mx-auto',
-                    },
-                }),
-                Table.configure({ resizable: true }),
-                TableRow,
-                TableHeader,
-                TableCell,
-            ];
+  return (
+    <article className="pb-8">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "BlogPosting",
+          "@id": `${url}#article`,
+          mainEntityOfPage: url,
+          headline: title.slice(0, 110),
+          description: plainText(arabic ? tr<string>(post, "info", locale) : post.info, 300) || undefined,
+          image: post.cover ? [absoluteUrl(mediaUrl(post.cover))] : undefined,
+          datePublished: published.toISOString(),
+          dateModified: modified.toISOString(),
+          inLanguage: arabic ? "ar" : "en",
+          wordCount: doc.words,
+          keywords: post.keywords.length ? post.keywords.join(", ") : undefined,
+          author: { "@type": "Organization", "@id": ORG_ID, name: settings.SITE_NAME },
+          publisher: { "@id": ORG_ID },
+        }}
+      />
 
-            const content = blog.content as JSONContent;
-
-            // Safety check
-            if (content?.type === 'doc') {
-                const rawHtml = generateHTML(content, extensions);
-                htmlContent = cleanEmptyHrefs(rawHtml);
-            } else if (typeof blog.content === 'string') {
-                htmlContent = cleanEmptyHrefs(blog.content);
-            }
-        } catch (error) {
-            console.error(`[Tiptap Error] Failed to generate HTML for slug: ${slug}`, error);
-
-            // Fallback
-            if (typeof blog.content === 'string') {
-                htmlContent = cleanEmptyHrefs(blog.content);
-            } else {
-                htmlContent = `<p>Unable to display full content at the moment.</p>`;
-            }
-        }
-    }
-
-    return (
-        <div className='w-full'>
-            <BlogSchema blog={blog} locale={locale} />
-
-            <div className='py-16 max-w-[1288px] mx-auto px-5 mob:px-10 xl:px-0'>
-                {/* Title */}
-                <h1 className='font-bold text-3xl sm:text-5xl max-w-[850px]'>{blog.title}</h1>
-
-                {/* Meta */}
-                <div className='flex gap-[25px] pt-5 pb-9'>
-                    <div className='flex gap-2 items-center'>
-                        <Calendar size={18} className='text-slate-500' />
-                        <p className='text-gray-500 text-lg'>{formatDate(blog.createdAt)}</p>
-                    </div>
-                </div>
-
-                {/* Cover Image */}
-                {getImageUrl(blog.cover) && (
-                    <div className='relative w-full rounded-2xl overflow-hidden bg-slate-100 mb-10'>
-                        <Image
-                            src={getImageUrl(blog.cover)!}
-                            alt={blog.title}
-                            width={1288}
-                            height={700}
-                            priority
-                            className='w-full h-auto object-contain'
-                        />
-                    </div>
-                )}
-
-                {/* Blog Content */}
-                <div
-                    className='editor max-w-[920px] mx-auto px-0 mob:px-8 md:px-16 py-24 lg:px-0 md:py-32 prose prose-slate'
-                    dangerouslySetInnerHTML={{ __html: htmlContent }}
-                />
-
-                {/* Tags */}
-                {tags.length > 0 && (
-                    <div className='max-w-[920px] mx-auto px-0 mob:px-8 md:px-16 lg:px-0 pb-8'>
-                        <div className='flex items-center gap-2 mb-4'>
-                            <Tag size={16} className='text-slate-500' />
-                            <p className='text-sm font-semibold uppercase tracking-[0.2em] text-slate-500'>Tags</p>
-                        </div>
-                        <div className='flex flex-wrap gap-2'>
-                            {tags.map((tag, index) => (
-                                <Slug key={index} text={tag} color='#FF592C' />
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                <div className='max-w-[920px] mx-auto px-0 mob:px-8 md:px-16 lg:px-0'>
-                    <hr className='border-border my-4' />
-                </div>
-            </div>
-
-            {/* Related Blogs */}
-            {relatedBlogs.length > 0 && (
-                <section className='w-full bg-gradient-to-b from-slate-50 to-white py-16'>
-                    <div className='max-w-[1288px] mx-auto px-5 mob:px-10 xl:px-0'>
-                        <h2 className='text-2xl sm:text-3xl font-bold text-slate-900 mb-2'>Related Posts</h2>
-                        <p className='text-slate-500 mb-10'>Continue exploring our latest articles</p>
-
-                        <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8'>
-                            {relatedBlogs.map((related) => {
-                                const coverUrl = getImageUrl(related.cover);
-                                return (
-                                    <Link
-                                        key={related.id}
-                                        href={`/blog/${related.slug}`}
-                                        className='group flex flex-col rounded-2xl overflow-hidden border border-border bg-white hover:shadow-xl transition-shadow duration-300'
-                                    >
-                                        <div className='relative h-[220px] w-full bg-slate-100 overflow-hidden'>
-                                            {coverUrl ? (
-                                                <Image
-                                                    src={coverUrl}
-                                                    alt={related.title}
-                                                    fill
-                                                    className='object-cover group-hover:scale-105 transition-transform duration-500'
-                                                />
-                                            ) : (
-                                                <div className='flex items-center justify-center h-full text-slate-400 text-sm'>
-                                                    No image
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <div className='flex flex-col gap-3 p-5 flex-1'>
-                                            {related.tags?.length > 0 && (
-                                                <div className='flex flex-wrap gap-2'>
-                                                    {related.tags.slice(0, 2).map((tag, i) => (
-                                                        <Slug key={i} text={tag} color='#FF592C' />
-                                                    ))}
-                                                </div>
-                                            )}
-
-                                            <h3 className='text-lg font-bold text-slate-800 group-hover:text-primary transition-colors line-clamp-2'>
-                                                {related.title}
-                                            </h3>
-
-                                            {related.info && (
-                                                <p className='text-slate-500 text-sm line-clamp-2'>{related.info}</p>
-                                            )}
-
-                                            <div className='flex items-center gap-2 mt-auto pt-3'>
-                                                <Calendar size={14} className='text-slate-400' />
-                                                <span className='text-xs text-slate-400'>
-                                                    {formatDate(related.createdAt)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </Link>
-                                );
-                            })}
-                        </div>
-                    </div>
-                </section>
-            )}
+      <div className="container">
+        <div className="mx-auto max-w-3xl pt-5 md:pt-8">
+          <Breadcrumbs items={[{ name: t("breadcrumb"), path: "/blog" }, { name: title, path: `/blog/${post.slug}` }]} locale={locale} />
+          <header className="mt-5" {...langProps}>
+            <h1 className="font-wide text-[30px] font-bold leading-[1.08] text-ink text-balance md:text-[46px]">{title}</h1>
+            <p className="mt-4 flex flex-wrap gap-2 text-[13px] font-semibold text-steel [&>*]:rounded-full [&>*]:bg-white [&>*]:px-3 [&>*]:py-1.5 [&>*]:ring-1 [&>*]:ring-line">
+              <time dateTime={published.toISOString()}>
+                {t("published", { date: format.dateTime(published, { year: "numeric", month: "long", day: "numeric" }) })}
+              </time>
+              {updated && (
+                <time dateTime={updated.toISOString()}>
+                  {t("updated", { date: format.dateTime(updated, { year: "numeric", month: "long", day: "numeric" }) })}
+                </time>
+              )}
+              <span>{t("readingTime", { minutes })}</span>
+            </p>
+          </header>
         </div>
-    );
+
+        {post.cover && (
+          <div className="relative mx-auto mt-7 aspect-[16/9] max-w-5xl overflow-hidden rounded-[28px] bg-mist">
+            <Image src={mediaUrl(post.cover)} alt={title} fill priority sizes="(min-width: 1024px) 1024px, 100vw" className="object-cover" />
+          </div>
+        )}
+
+        <div className="mx-auto mt-6 grid max-w-5xl gap-8 md:mt-8 lg:grid-cols-[1fr_15rem]">
+          <div className="min-w-0 max-w-3xl rounded-card bg-white p-5 ring-1 ring-line sm:p-8 md:p-10">
+            {locale === "ar" && !arabic && <EnglishOnlyNotice className="mb-6" />}
+            {doc.headings.length >= 3 && (
+              <nav aria-labelledby="toc" className="mb-8 rounded-2xl bg-surface p-5 lg:hidden" {...langProps}>
+                <p id="toc" className="text-[14px] font-bold text-ink">
+                  {t("contents")}
+                </p>
+                <ol className="mt-3 space-y-2 text-[14px]">
+                  {doc.headings.map((h) => (
+                    <li key={h.id}>
+                      <a href={`#${h.id}`} className="text-steel hover:text-ink">
+                        {h.text}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            )}
+            <div className="rich rich-article" {...langProps} dangerouslySetInnerHTML={{ __html: doc.html }} />
+
+            {post.tags.length > 0 && (
+              <ul className="mt-10 flex flex-wrap gap-2" aria-label="Tags">
+                {post.tags.slice(0, 8).map((tag) => (
+                  <li key={tag}>
+                    <Link
+                      href={{ pathname: "/blog", query: { q: tag } }}
+                      className="inline-flex h-9 items-center rounded-full bg-white px-3.5 text-[13px] font-semibold text-ink ring-1 ring-line hover:ring-ink/25"
+                    >
+                      {tag}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <aside className="mt-12 rounded-[28px] bg-asphalt p-6 text-white md:p-8">
+              <p className="font-wide text-[24px] font-bold">{t("ctaTitle")}</p>
+              <p className="mt-1.5 text-[15px] text-white/75">{t("ctaText")}</p>
+              <Link href="/cars" className="mt-5 inline-flex h-12 items-center rounded-full bg-white px-6 text-[15px] font-bold text-ink hover:opacity-90">
+                {t("ctaButton")}
+              </Link>
+            </aside>
+          </div>
+
+          {doc.headings.length >= 3 && (
+            <nav aria-label={t("contents")} className="hidden lg:block" {...langProps}>
+              <div className="sticky top-[calc(var(--header-h)+1.5rem)] rounded-card bg-white p-5 ring-1 ring-line">
+                <p className="text-[13px] font-bold text-ink">{t("contents")}</p>
+                <ol className="mt-3 space-y-2.5 border-s border-line text-[13px]">
+                  {doc.headings.map((h) => (
+                    <li key={h.id}>
+                      <a href={`#${h.id}`} className="-ms-px block border-s border-transparent ps-3 text-steel hover:border-ink hover:text-ink">
+                        {h.text}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </nav>
+          )}
+        </div>
+
+        {related.length > 0 && (
+          <section className="mx-auto mt-16 max-w-5xl">
+            <h2 className="mb-5 font-wide text-[24px] font-bold text-ink md:text-[30px]">{t("related")}</h2>
+            <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+              {related.map((p) => (
+                <li key={p.id}>
+                  <BlogCard post={p} locale={locale} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </article>
+  );
 }

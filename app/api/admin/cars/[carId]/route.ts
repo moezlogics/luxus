@@ -3,7 +3,7 @@ import { withAdmin, AuthenticatedRequest } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
 import { updateCarSchema } from "@/lib/validations";
 import { successResponse, errorResponse } from "@/lib/utils";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - Get car details (admin view)
 async function getCar(
@@ -21,6 +21,7 @@ async function getCar(
       include: {
         brand: true,
         category: true,
+        extraCategories: { select: { id: true, name: true } },
         images: {
           where: { deletedAt: null },
           orderBy: { displayOrder: "asc" },
@@ -68,26 +69,49 @@ async function updateCar(
     const validatedData: any = updateCarSchema.parse(body);
 
     if (validatedData.carFeatures) {
+      // Features are replaced on every save; keep their Arabic text by
+      // matching the English title.
+      const previous = await prisma.carFeature.findMany({ where: { carId }, select: { title: true, translations: true } });
+      const byTitle = new Map(previous.map((f) => [f.title.trim().toLowerCase(), f.translations]));
       validatedData.carFeatures = {
         deleteMany: {
           carId: carId
         },
         createMany: {
-          data: validatedData.carFeatures
+          data: validatedData.carFeatures.map((f: { title: string; tags: string[] }) => ({
+            ...f,
+            translations: byTitle.get(f.title.trim().toLowerCase()) ?? {},
+          }))
         }
       }
     }
 
     if (validatedData.carFaqs) {
+      // FAQs are replaced on every save; carry Arabic translations over to
+      // the re-created rows by matching the English question.
+      const previous = await prisma.carFaq.findMany({ where: { carId }, select: { question: true, translations: true } });
+      const byQuestion = new Map(previous.map((f) => [f.question.trim().toLowerCase(), f.translations]));
       validatedData.carFaqs = {
         deleteMany: {
           carId: carId
         },
         createMany: {
-          data: validatedData.carFaqs
+          data: validatedData.carFaqs.map((f: { question: string; answer: string }) => ({
+            ...f,
+            translations: byQuestion.get(f.question.trim().toLowerCase()) ?? {},
+          }))
         }
       }
     }
+
+    if (validatedData.extraCategoryIds) {
+      validatedData.extraCategories = {
+        set: validatedData.extraCategoryIds
+          .filter((id: string) => id !== validatedData.categoryId)
+          .map((id: string) => ({ id })),
+      };
+    }
+    delete validatedData.extraCategoryIds;
 
     if (validatedData.rentalTerms) {
       validatedData.rentalTerms = {
@@ -130,7 +154,7 @@ async function updateCar(
         },
       },
     });
-    revalidateTag('cars', 'max');
+    invalidate(TAGS.cars);
 
     return NextResponse.json(successResponse(car, "Car updated successfully"));
   } catch (error: any) {
@@ -173,7 +197,7 @@ async function deleteCar(
         status: "DELETED",
       },
     });
-    revalidateTag('cars', 'max');
+    invalidate(TAGS.cars);
 
     return NextResponse.json(
       successResponse(null, "Car deleted successfully"),

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse, getPaginationMeta, getPaginationParams, successResponse } from "@/lib/utils";
 import { CreateBlogSchema } from "@/lib/validations";
 import { Prisma } from "@prisma/client";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 import { NextResponse } from "next/server";
 
 async function getBlogs(
@@ -81,10 +81,11 @@ async function createBlog(req: AuthenticatedRequest) {
             data: {
                 ...validated,
                 content: validated.content as any,
+                publishedAt: validated.draft ? null : new Date(),
             },
         });
 
-        revalidateTag('blog', 'max');
+        invalidate(TAGS.blog);
         return NextResponse.json(successResponse(validatedData));
     } catch (error) {
         return NextResponse.json(

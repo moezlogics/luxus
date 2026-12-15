@@ -4,7 +4,7 @@ import { AuthenticatedRequest, withAdmin } from '@/lib/middleware';
 import { errorResponse, successResponse } from '@/lib/utils';
 import { saveFile, validateFile } from '@/lib/upload';
 import { homeHeroSchema } from '@/lib/validations';
-import { revalidateTag } from 'next/cache';
+import { invalidate, TAGS } from "@/lib/cache";
 
 export async function GET() {
     const hero = await prisma.homeHero.findFirst();
@@ -22,7 +22,7 @@ const saveOrUpdate = async (request: Request) => {
         } else {
             result = await prisma.homeHero.create({ data: validated });
         }
-        revalidateTag('home-hero', 'max');
+        invalidate(TAGS.hero);
 
         return NextResponse.json({ data: result });
     } catch (err) {
@@ -65,7 +65,7 @@ async function uploadImage(
         } else {
             result = await prisma.homeHero.create({ data: { imageUrl: url } });
         }
-        revalidateTag('home-hero', 'max');
+        invalidate(TAGS.hero);
         return NextResponse.json(
             successResponse(
                 result,

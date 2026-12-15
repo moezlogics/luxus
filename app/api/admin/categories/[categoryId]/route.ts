@@ -3,7 +3,7 @@ import { withAdmin, AuthenticatedRequest } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
 import { createCategorySchema } from "@/lib/validations";
 import { successResponse, errorResponse } from "@/lib/utils";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - Get category details
 async function getCategory(
@@ -73,8 +73,8 @@ async function updateCategory(
       where: { id: categoryId },
       data: validatedData,
     });
-    revalidateTag('category', 'max');
-    revalidateTag('cars', 'max');
+    invalidate(TAGS.categories);
+    invalidate(TAGS.cars);
 
     return NextResponse.json(
       successResponse(category, "Category updated successfully")
@@ -128,8 +128,8 @@ async function deleteCategory(
         deletedAt: new Date(),
       },
     });
-    revalidateTag('category', 'max');
-    revalidateTag('cars', 'max');
+    invalidate(TAGS.categories);
+    invalidate(TAGS.cars);
 
     return NextResponse.json(
       successResponse(null, "Category deleted successfully"),

@@ -3,7 +3,7 @@ import { withAdmin, AuthenticatedRequest } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
 import { createCategorySchema } from "@/lib/validations";
 import { successResponse, errorResponse } from "@/lib/utils";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - List all categories
 async function getCategories(req: AuthenticatedRequest) {
@@ -36,8 +36,8 @@ async function createCategory(req: AuthenticatedRequest) {
     const category = await prisma.carCategory.create({
       data: validatedData,
     });
-    revalidateTag('category', 'max');
-    revalidateTag('cars', 'max');
+    invalidate(TAGS.categories);
+    invalidate(TAGS.cars);
     return NextResponse.json(
       successResponse(category, "Category created successfully"),
       { status: 201 }

@@ -2,7 +2,7 @@ import { AuthenticatedRequest, withAdmin } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma"
 import { errorResponse, successResponse } from "@/lib/utils";
 import { metaDataSchema } from "@/lib/validations";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 import { NextResponse } from "next/server";
 
 async function getMetadata(req: AuthenticatedRequest) {
@@ -35,9 +35,11 @@ async function createOrUpdateMetadata(req: AuthenticatedRequest) {
                     description: validatedData.description,
                     keywords: validatedData.keywords,
                     canonical: validatedData.canonical,
+                    ogImage: validatedData.ogImage ?? exists.ogImage,
+                    noindex: validatedData.noindex ?? exists.noindex,
                 },
             });
-            revalidateTag(`meta-data-${validatedData.page}`, 'layout');
+            invalidate(TAGS.metadata);
             return NextResponse.json(successResponse(metadata));
         }
         const metadata = await prisma.metadata.create({
@@ -47,10 +49,12 @@ async function createOrUpdateMetadata(req: AuthenticatedRequest) {
                 keywords: validatedData.keywords,
                 page: validatedData.page,
                 canonical: validatedData.canonical,
+                ogImage: validatedData.ogImage ?? null,
+                noindex: validatedData.noindex ?? false,
             },
         });
 
-        revalidateTag(`meta-data-${validatedData.page}`, 'layout');
+        invalidate(TAGS.metadata);
         return NextResponse.json(successResponse(metadata));
     } catch (error) {
         return NextResponse.json(
@@ -76,7 +80,7 @@ async function deleteMetadata(req: AuthenticatedRequest) {
             where: { page },
         });
 
-        revalidateTag(`meta-data-${page}`, 'layout');
+        invalidate(TAGS.metadata);
         return NextResponse.json(successResponse(null, "Metadata deleted successfully"));
     } catch (error) {
         return NextResponse.json(

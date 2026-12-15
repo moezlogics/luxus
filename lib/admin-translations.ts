@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import enMessages from "@/messages/en.json";
-import arMessages from "@/messages/ar.json";
+import enMessages from "@/lib/admin-i18n/en.json";
+import arMessages from "@/lib/admin-i18n/ar.json";
 
 type Locale = "en" | "ar";
 type Messages = typeof enMessages;

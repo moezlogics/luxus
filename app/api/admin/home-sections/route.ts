@@ -7,7 +7,7 @@ import {
     reorderSectionsSchema,
 } from "@/lib/validations";
 import { successResponse, errorResponse } from "@/lib/utils";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - List all sections
 async function getSections(req: AuthenticatedRequest) {
@@ -70,7 +70,7 @@ async function createSection(req: AuthenticatedRequest) {
             },
         });
 
-        revalidateTag("home-sections", "max");
+        invalidate(TAGS.sections);
 
         return NextResponse.json(successResponse(section), { status: 201 });
     } catch (error: any) {
@@ -108,7 +108,7 @@ async function updateSection(req: AuthenticatedRequest) {
             data: validatedData,
         });
 
-        revalidateTag("home-sections", "max");
+        invalidate(TAGS.sections);
 
         return NextResponse.json(successResponse(section));
     } catch (error: any) {
@@ -152,7 +152,7 @@ async function deleteSection(req: AuthenticatedRequest) {
             },
         });
 
-        revalidateTag("home-sections", "max");
+        invalidate(TAGS.sections);
 
         return NextResponse.json(successResponse(section));
     } catch (error: any) {
@@ -186,7 +186,7 @@ async function reorderSections(req: AuthenticatedRequest) {
 
         const sections = await Promise.all(updatePromises);
 
-        revalidateTag("home-sections", "max");
+        invalidate(TAGS.sections);
 
         return NextResponse.json(
             successResponse(sections, "Sections reordered successfully")

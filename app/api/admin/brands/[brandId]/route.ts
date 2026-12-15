@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { updateBrandSchema } from "@/lib/validations";
 import { successResponse, errorResponse } from "@/lib/utils";
 import { saveBrandLogo, validateFile, deleteBrandLogo } from "@/lib/upload";
-import { revalidateTag } from "next/cache";
+import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - Get brand details
 async function getBrand(
@@ -37,7 +37,7 @@ async function getBrand(
         status: 404,
       });
     }
-    revalidateTag('brand', 'max');
+    invalidate(TAGS.brands);
 
     return NextResponse.json(successResponse(brand));
   } catch (error: any) {

@@ -1,7 +1,7 @@
 export const locales = ["en", "ar"] as const;
 export type Locale = (typeof locales)[number];
 
-export const currencies = ["USD", "AED"] as const;
+export const currencies = ["AED", "USD"] as const;
 export type Currency = (typeof currencies)[number];
 
 export const defaultLocale: Locale = "en";

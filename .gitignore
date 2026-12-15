@@ -32,6 +32,7 @@ setup-db.sh
 *.sql.gz
 *.dump
 uploads.tar.gz
+*.zip
 
 # logs
 logs

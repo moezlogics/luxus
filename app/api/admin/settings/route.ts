@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withAdmin } from '@/lib/middleware';
 import { errorResponse, successResponse } from '@/lib/utils';
-import { revalidateTag } from 'next/cache';
+import { invalidate, TAGS } from "@/lib/cache";
 
 export async function GET() {
     try {
@@ -29,7 +29,7 @@ const saveOrUpdate = async (request: Request) => {
             results.push(res);
         }
 
-        revalidateTag('settings', 'max');
+        invalidate(TAGS.settings);
 
         return NextResponse.json(successResponse(results, 'saved'));
     } catch (err) {

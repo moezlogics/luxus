@@ -50,7 +50,13 @@ export default function Page({ params: paramsPromise }: { params: Promise<TParam
         mutationFn: (data: TCreateBlog) => API.queryPut<Blog>({ url: '/api/admin/blog/' + blogToEdit!.id, payload: data, auth: true }),
         onSuccess: (data: Blog) => {
             toast.success('Blog created')
-            router.push(`/blog/${data.slug}`)
+            if (data.draft) {
+                // Drafts are not public: opening /blog/<slug> would be a 404.
+                toast.info('Saved as draft. Turn off "Draft" to publish it.')
+                router.push('/admin/blog')
+            } else {
+                window.location.href = `/blog/${data.slug}`
+            }
         },
         onError: (error: any) => {
             toast.error(error.message)

@@ -99,7 +99,13 @@ export default function Page() {
         },
         onSuccess: (data: Blog) => {
             toast.success(isEditMode ? 'Blog updated successfully' : 'Blog created successfully')
-            router.push(`/blog/${data.slug}`)
+            if (data.draft) {
+                // Drafts are not public: opening /blog/<slug> would be a 404.
+                toast.info('Saved as draft. Turn off "Draft" to publish it.')
+                router.push('/admin/blog')
+            } else {
+                window.location.href = `/blog/${data.slug}`
+            }
         },
         onError: (error: any) => {
             toast.error(error.message || 'Something went wrong')

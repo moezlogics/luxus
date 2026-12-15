@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthenticatedRequest, withAdmin } from '@/lib/middleware';
 import { contactSchema, enableContactSchema } from '@/lib/validations';
-import { revalidateTag } from 'next/cache';
+import { invalidate, TAGS } from "@/lib/cache";
 
 export async function GET() {
     const contacts = await prisma.contact.findMany({ orderBy: { createdAt: 'desc' } });
@@ -21,7 +21,7 @@ const save = async (request: Request) => {
         if (contact.enabled) {
             await prisma.contact.updateMany({ data: { enabled: false }, where: { id: { not: contact.id }, type: contact.type } });
         }
-        revalidateTag('contact', 'max');
+        invalidate(TAGS.contacts);
 
         return NextResponse.json({ data: contact });
     } catch (err) {
@@ -39,7 +39,7 @@ async function enableContact(request: AuthenticatedRequest) {
         }
         const contact = await prisma.contact.update({ where: { id: existing.id }, data: { enabled: true } });
         await prisma.contact.updateMany({ data: { enabled: false }, where: { id: { not: contact.id }, type: existing.type } });
-        revalidateTag('contact', 'max');
+        invalidate(TAGS.contacts);
 
         return NextResponse.json({ data: contact });
     } catch (err) {

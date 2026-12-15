@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthenticatedRequest, withAdmin } from '@/lib/middleware';
-import { revalidateTag } from 'next/cache';
+import { invalidate, TAGS } from "@/lib/cache";
 import { FaqSchema } from '@/lib/validations';
 
 async function updateFaq(request: AuthenticatedRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +27,7 @@ async function updateFaq(request: AuthenticatedRequest, { params }: { params: Pr
             },
         });
 
-        revalidateTag('faq', 'max');
+        invalidate(TAGS.faq);
 
         return NextResponse.json({ data: updated });
     } catch (err) {
@@ -45,7 +45,7 @@ async function deleteFaq(request: AuthenticatedRequest, { params }: { params: Pr
         }
 
         const deleted = await prisma.faq.delete({ where: { id } });
-        revalidateTag('faq', 'max');
+        invalidate(TAGS.faq);
 
         return NextResponse.json({ data: deleted });
     } catch (err) {
