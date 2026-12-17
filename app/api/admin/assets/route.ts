@@ -1,6 +1,6 @@
-import { AuthenticatedRequest, withAuth } from "@/lib/middleware";
+import { AuthenticatedRequest, withAdmin } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
-import { saveAsset } from "@/lib/upload";
+import { saveAsset, UploadError } from "@/lib/upload";
 import { errorResponse, successResponse } from "@/lib/utils";
 import { NextResponse } from "next/server";
 
@@ -44,6 +44,9 @@ async function createAsset(req: AuthenticatedRequest) {
             { status: 201 }
         );
     } catch (error) {
+        if (error instanceof UploadError) {
+          return NextResponse.json(errorResponse("VALIDATION_ERROR", error.message), { status: 400 });
+        }
         return NextResponse.json(
             errorResponse("INTERNAL_ERROR", "Failed to create asset"),
             { status: 500 }
@@ -51,5 +54,5 @@ async function createAsset(req: AuthenticatedRequest) {
     }
 }
 
-export const GET = withAuth(getAssets);
-export const POST = withAuth(createAsset);
+export const GET = withAdmin(getAssets);
+export const POST = withAdmin(createAsset);

@@ -4,7 +4,8 @@ import { AuthenticatedRequest, withAdmin } from '@/lib/middleware';
 import { contactSchema, enableContactSchema } from '@/lib/validations';
 import { invalidate, TAGS } from "@/lib/cache";
 
-export async function GET() {
+// Admin screens only; the public site reads this data straight from the database.
+async function getAll() {
     const contacts = await prisma.contact.findMany({ orderBy: { createdAt: 'desc' } });
     return NextResponse.json({ data: contacts });
 }
@@ -49,3 +50,5 @@ async function enableContact(request: AuthenticatedRequest) {
 
 export const PUT = withAdmin(enableContact);
 export const POST = withAdmin(save);
+
+export const GET = withAdmin(getAll);

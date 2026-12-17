@@ -1,5 +1,6 @@
 import { AuthenticatedRequest, withAdmin } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
+import { handleError } from "@/lib/api-helpers";
 import { errorResponse, successResponse } from "@/lib/utils";
 import { CreateBlogSchema } from "@/lib/validations";
 import { invalidate, TAGS } from "@/lib/cache";
@@ -14,10 +15,7 @@ async function getBlog(
         const blog = await prisma.blog.findUnique({ where: { id } });
         return NextResponse.json(successResponse(blog));
     } catch (error) {
-        return NextResponse.json(
-            errorResponse("INTERNAL_ERROR", "Failed to fetch blog"),
-            { status: 500 }
-        );
+        return handleError(error, "load article");
     }
 }
 
@@ -38,10 +36,7 @@ async function deleteBlog(
         invalidate(TAGS.blog);
         return NextResponse.json(successResponse(blog));
     } catch (error) {
-        return NextResponse.json(
-            errorResponse("INTERNAL_ERROR", "Failed to delete blog"),
-            { status: 500 }
-        );
+        return handleError(error, "delete article");
     }
 }
 
@@ -80,10 +75,7 @@ async function updateBlog(
 
         return NextResponse.json(successResponse(validated));
     } catch (error) {
-        return NextResponse.json(
-            errorResponse("INTERNAL_ERROR", "Failed to update blog"),
-            { status: 500 }
-        );
+        return handleError(error, "update article");
     }
 }
 
@@ -126,10 +118,7 @@ async function draftAction(
 
         return NextResponse.json(successResponse(validated));
     } catch (error) {
-        return NextResponse.json(
-            errorResponse("INTERNAL_ERROR", "Failed to update blog"),
-            { status: 500 }
-        );
+        return handleError(error, "update article");
     }
 }
 

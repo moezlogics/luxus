@@ -9,16 +9,26 @@ const UPLOAD_DIR = join(process.cwd(), "public", "uploads", "cars");
 const BRAND_UPLOAD_DIR = join(process.cwd(), "public", "uploads", "brands");
 const ASSET_UPLOAD_DIR = join(process.cwd(), "public", "uploads", "assets");
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-const ALLOWED_MIME_TYPES = [
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/svg+xml",
-  "image/tiff",
-  "image/bmp",
-];
+
+const isJpeg = (b: Buffer) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+/**
+ * Image types the admin accepts, with a check of the file's first bytes.
+ * The saved extension always comes from this list, never from the file name,
+ * so an upload can never become an .html or .svg page on the site's domain.
+ * (SVG, TIFF and BMP were dropped: none were in use, and SVG can carry scripts.)
+ */
+const IMAGE_TYPES: Record<string, { ext: string; sniff: (b: Buffer) => boolean }> = {
+  "image/jpeg": { ext: "jpg", sniff: isJpeg },
+  "image/jpg": { ext: "jpg", sniff: isJpeg },
+  "image/png": { ext: "png", sniff: (b) => b.toString("hex", 0, 8) === "89504e470d0a1a0a" },
+  "image/webp": { ext: "webp", sniff: (b) => b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP" },
+  "image/gif": { ext: "gif", sniff: (b) => /^GIF8[79]a$/.test(b.toString("latin1", 0, 6)) },
+  "image/avif": { ext: "avif", sniff: (b) => b.toString("latin1", 4, 8) === "ftyp" && /^avi[fs]$/.test(b.toString("latin1", 8, 12)) },
+};
+const ALLOWED_MIME_TYPES = Object.keys(IMAGE_TYPES);
+
+/** A rejected upload; routes answer it with 400 and this message. */
+export class UploadError extends Error {}
 
 /**
  * Ensure upload directory exists
@@ -36,13 +46,24 @@ export async function ensureUploadDir(): Promise<void> {
 }
 
 /**
- * Generate unique filename
+ * Unique file name with the given (already checked) extension.
  */
-export function generateFileName(originalName: string): string {
+export function generateFileName(extension: string): string {
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(2, 15);
-  const extension = originalName.split(".").pop() || "jpg";
   return `${timestamp}-${random}.${extension}`;
+}
+
+/** Checks size, type and content, and returns the bytes with the extension to use. */
+async function readImage(file: File): Promise<{ buffer: Buffer; ext: string }> {
+  const check = validateFile(file);
+  if (!check.valid) throw new UploadError(check.error);
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const type = IMAGE_TYPES[file.type];
+  if (buffer.length < 12 || !type.sniff(buffer)) {
+    throw new UploadError("This file is not a real JPG, PNG, WebP, GIF or AVIF image.");
+  }
+  return { buffer, ext: type.ext };
 }
 
 /**
@@ -62,9 +83,7 @@ export function validateFile(file: File): { valid: boolean; error?: string } {
   if (!ALLOWED_MIME_TYPES.includes(file.type)) {
     return {
       valid: false,
-      error: `File type not allowed. Allowed types: ${ALLOWED_MIME_TYPES.join(
-        ", "
-      )}`,
+      error: "File type not allowed. Use a JPG, PNG, WebP, GIF or AVIF image.",
     };
   }
 
@@ -86,13 +105,9 @@ export async function saveFile(
     await mkdir(carDir, { recursive: true });
   }
 
-  // Generate unique filename
-  const fileName = generateFileName(file.name);
+  const { buffer, ext } = await readImage(file);
+  const fileName = generateFileName(ext);
   const filePath = join(carDir, fileName);
-
-  // Convert file to buffer and save
-  const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
 
   try {
     await writeFile(filePath, buffer);
@@ -134,13 +149,7 @@ export async function deleteFile(url: string): Promise<void> {
  * Get file extension from MIME type
  */
 export function getExtensionFromMimeType(mimeType: string): string {
-  const mimeToExt: Record<string, string> = {
-    "image/jpeg": "jpg",
-    "image/jpg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-  };
-  return mimeToExt[mimeType] || "jpg";
+  return IMAGE_TYPES[mimeType]?.ext || "jpg";
 }
 
 /**
@@ -155,13 +164,9 @@ export async function saveBrandLogo(
     await mkdir(BRAND_UPLOAD_DIR, { recursive: true });
   }
 
-  // Generate unique filename
-  const fileName = generateFileName(file.name);
+  const { buffer, ext } = await readImage(file);
+  const fileName = generateFileName(ext);
   const filePath = join(BRAND_UPLOAD_DIR, fileName);
-
-  // Convert file to buffer and save
-  const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
 
   await writeFile(filePath, buffer);
 
@@ -205,13 +210,9 @@ export async function saveAsset(
     await mkdir(ASSET_UPLOAD_DIR, { recursive: true });
   }
 
-  // Generate unique filename
-  const fileName = generateFileName(file.name);
+  const { buffer, ext } = await readImage(file);
+  const fileName = generateFileName(ext);
   const filePath = join(ASSET_UPLOAD_DIR, fileName);
-
-  // Convert file to buffer and save
-  const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
 
   await writeFile(filePath, buffer);
 

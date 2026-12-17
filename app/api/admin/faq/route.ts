@@ -1,16 +1,18 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { handleError } from "@/lib/api-helpers";
 import { withAdmin } from '@/lib/middleware';
 import { successResponse } from '@/lib/utils';
 import { invalidate, TAGS } from "@/lib/cache";
 import { FaqSchema } from '@/lib/validations';
 
-export async function GET() {
+// Admin screens only; the public site reads this data straight from the database.
+async function getAll() {
     try {
         const items = await prisma.faq.findMany({ orderBy: { createdAt: 'desc' } });
         return NextResponse.json({ data: items });
     } catch (err) {
-        return NextResponse.json({ message: 'Error', error: String(err) }, { status: 500 });
+        return handleError(err, "load FAQs");
     }
 }
 
@@ -33,8 +35,10 @@ const save = async (request: Request) => {
 
         return NextResponse.json(successResponse(item, 'saved'));
     } catch (err) {
-        return NextResponse.json({ message: 'Error', error: String(err) }, { status: 500 });
+        return handleError(err, "save the FAQ");
     }
 };
 
 export const POST = withAdmin(save);
+
+export const GET = withAdmin(getAll);

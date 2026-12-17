@@ -1,111 +1,81 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAccessToken, extractTokenFromHeader, JWTPayload } from "./auth";
 import { UserRole } from "@prisma/client";
+import { prisma } from "./prisma";
 import { errorResponse } from "./utils";
 
 export interface AuthenticatedRequest extends NextRequest {
   user?: JWTPayload;
 }
 
+class AuthError extends Error {}
+
 /**
- * Middleware to authenticate requests
+ * Checks the Bearer token, then the account itself: a token only works while
+ * its user still exists, is active and is not deleted. Role and email come
+ * from the database, so removing or demoting an admin takes effect at once
+ * instead of when their token expires.
  */
-export function authenticate(request: NextRequest): JWTPayload {
-  const authHeader = request.headers.get("authorization");
-  const token = extractTokenFromHeader(authHeader);
+export async function authenticate(request: NextRequest): Promise<JWTPayload> {
+  const token = extractTokenFromHeader(request.headers.get("authorization"));
+  if (!token) throw new AuthError("No token provided");
 
-  if (!token) {
-    throw new Error("No token provided");
-  }
-
+  let payload: JWTPayload;
   try {
-    return verifyAccessToken(token);
-  } catch (error) {
-    throw new Error("Invalid or expired token");
+    payload = verifyAccessToken(token);
+  } catch {
+    throw new AuthError("Invalid or expired token");
   }
+
+  const user = await prisma.user.findFirst({
+    where: { id: payload.userId, deletedAt: null },
+    select: { id: true, email: true, role: true, isActive: true },
+  });
+  // Same message as an expired token: the admin client (lib/api.ts) signs out on it.
+  if (!user || !user.isActive) throw new AuthError("Invalid or expired token");
+  return { userId: user.id, email: user.email, role: user.role };
 }
 
-/**
- * Middleware wrapper for authenticated routes
- */
-export function withAuth(
-  handler: (req: AuthenticatedRequest, context?: any) => Promise<NextResponse>
-) {
+type Handler = (req: AuthenticatedRequest, context?: any) => Promise<NextResponse>;
+
+/** Runs the auth check, then the handler. Handler errors are a 500, never a 401. */
+function guard(handler: Handler, allowed?: UserRole[]) {
   return async (req: NextRequest, context?: any) => {
+    let user: JWTPayload;
     try {
-      const user = authenticate(req);
-      (req as AuthenticatedRequest).user = user;
+      user = await authenticate(req);
+    } catch (error) {
+      const message = error instanceof AuthError ? error.message : "Authentication required";
+      if (!(error instanceof AuthError)) console.error("Auth check failed:", error);
+      return NextResponse.json(errorResponse("UNAUTHORIZED", message), { status: 401 });
+    }
+
+    if (allowed && !allowed.includes(user.role)) {
+      const message = allowed.length === 1 ? "Super admin access required" : "Admin access required";
+      return NextResponse.json(errorResponse("FORBIDDEN", message), { status: 403 });
+    }
+
+    (req as AuthenticatedRequest).user = user;
+    try {
       return await handler(req as AuthenticatedRequest, context);
-    } catch (error: any) {
-      return NextResponse.json(
-        errorResponse(
-          "UNAUTHORIZED",
-          error.message || "Authentication required"
-        ),
-        { status: 401 }
-      );
+    } catch (error) {
+      console.error("Unhandled API error:", error);
+      return NextResponse.json(errorResponse("INTERNAL_ERROR", "Something went wrong. Please try again."), { status: 500 });
     }
   };
 }
 
-/**
- * Middleware wrapper for admin-only routes
- */
-export function withAdmin(
-  handler: (req: AuthenticatedRequest, context?: any) => Promise<NextResponse>
-) {
-  return async (req: NextRequest, context?: any) => {
-    try {
-      const user = authenticate(req);
-
-      if (user.role !== UserRole.ADMIN && user.role !== UserRole.SUPER_ADMIN) {
-        return NextResponse.json(
-          errorResponse("FORBIDDEN", "Admin access required"),
-          { status: 403 }
-        );
-      }
-
-      (req as AuthenticatedRequest).user = user;
-      return await handler(req as AuthenticatedRequest, context);
-    } catch (error: any) {
-      return NextResponse.json(
-        errorResponse(
-          "UNAUTHORIZED",
-          error.message || "Authentication required"
-        ),
-        { status: 401 }
-      );
-    }
-  };
+/** Any signed-in, active account. */
+export function withAuth(handler: Handler) {
+  return guard(handler);
 }
 
-/**
- * Middleware wrapper for super admin-only routes
- */
-export function withSuperAdmin(
-  handler: (req: AuthenticatedRequest, context?: any) => Promise<NextResponse>
-) {
-  return async (req: NextRequest, context?: any) => {
-    try {
-      const user = authenticate(req);
+/** Active ADMIN or SUPER_ADMIN accounts. */
+export function withAdmin(handler: Handler) {
+  return guard(handler, [UserRole.ADMIN, UserRole.SUPER_ADMIN]);
+}
 
-      if (user.role !== UserRole.SUPER_ADMIN) {
-        return NextResponse.json(
-          errorResponse("FORBIDDEN", "Super admin access required"),
-          { status: 403 }
-        );
-      }
-
-      (req as AuthenticatedRequest).user = user;
-      return await handler(req as AuthenticatedRequest, context);
-    } catch (error: any) {
-      return NextResponse.json(
-        errorResponse(
-          "UNAUTHORIZED",
-          error.message || "Authentication required"
-        ),
-        { status: 401 }
-      );
-    }
-  };
+/** Active SUPER_ADMIN accounts. */
+export function withSuperAdmin(handler: Handler) {
+  return guard(handler, [UserRole.SUPER_ADMIN]);
 }

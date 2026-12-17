@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAdmin, AuthenticatedRequest } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
 import { successResponse, errorResponse } from "@/lib/utils";
-import { saveFile, validateFile, deleteFile } from "@/lib/upload";
+import { saveFile, validateFile, deleteFile, UploadError } from "@/lib/upload";
 import { updateImageSchema } from "@/lib/validations";
 import { invalidate, TAGS } from "@/lib/cache";
 
@@ -164,6 +164,9 @@ async function uploadImages(
       { status: 201 }
     );
   } catch (error: any) {
+    if (error instanceof UploadError) {
+      return NextResponse.json(errorResponse("VALIDATION_ERROR", error.message), { status: 400 });
+    }
     console.error("Upload images error:", error);
     return NextResponse.json(
       errorResponse("INTERNAL_ERROR", "Failed to upload images"),

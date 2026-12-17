@@ -4,7 +4,8 @@ import { withAdmin } from '@/lib/middleware';
 import { errorResponse, successResponse } from '@/lib/utils';
 import { invalidate, TAGS } from "@/lib/cache";
 
-export async function GET() {
+// Admin screens only; the public site reads this data straight from the database.
+async function getAll() {
     try {
         const items = await prisma.keyValuePair.findMany({ where: { deletedAt: null } });
         return NextResponse.json({ data: items });
@@ -39,3 +40,5 @@ const saveOrUpdate = async (request: Request) => {
 
 export const PUT = withAdmin(saveOrUpdate);
 export const POST = withAdmin(saveOrUpdate);
+
+export const GET = withAdmin(getAll);

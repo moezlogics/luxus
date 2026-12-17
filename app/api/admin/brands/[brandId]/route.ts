@@ -3,7 +3,7 @@ import { withAdmin, AuthenticatedRequest } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
 import { updateBrandSchema } from "@/lib/validations";
 import { successResponse, errorResponse } from "@/lib/utils";
-import { saveBrandLogo, validateFile, deleteBrandLogo } from "@/lib/upload";
+import { saveBrandLogo, validateFile, deleteBrandLogo, UploadError } from "@/lib/upload";
 import { invalidate, TAGS } from "@/lib/cache";
 
 // GET - Get brand details
@@ -155,6 +155,9 @@ async function updateBrand(
       successResponse(brand, "Brand updated successfully")
     );
   } catch (error: any) {
+    if (error instanceof UploadError) {
+      return NextResponse.json(errorResponse("VALIDATION_ERROR", error.message), { status: 400 });
+    }
     if (error.name === "ZodError") {
       return NextResponse.json(
         errorResponse(

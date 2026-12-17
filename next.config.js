@@ -38,7 +38,11 @@ const nextConfig = {
       { source: "/:path*", headers: security },
       {
         source: "/uploads/:all*",
-        headers: [{ key: "Cache-Control", value: "public, max-age=2592000, immutable" }],
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=2592000, immutable" },
+          // Uploaded files are only ever images: never let one run as a page.
+          { key: "Content-Security-Policy", value: "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" },
+        ],
       },
       {
         source: "/admin/:path*",

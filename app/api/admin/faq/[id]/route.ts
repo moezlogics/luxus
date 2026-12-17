@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { handleError } from "@/lib/api-helpers";
 import { AuthenticatedRequest, withAdmin } from '@/lib/middleware';
 import { invalidate, TAGS } from "@/lib/cache";
 import { FaqSchema } from '@/lib/validations';
@@ -31,7 +32,7 @@ async function updateFaq(request: AuthenticatedRequest, { params }: { params: Pr
 
         return NextResponse.json({ data: updated });
     } catch (err) {
-        return NextResponse.json({ message: 'Error', error: String(err) }, { status: 500 });
+        return handleError(err, "update the FAQ");
     }
 }
 
@@ -49,7 +50,7 @@ async function deleteFaq(request: AuthenticatedRequest, { params }: { params: Pr
 
         return NextResponse.json({ data: deleted });
     } catch (err) {
-        return NextResponse.json({ message: 'Error', error: String(err) }, { status: 500 });
+        return handleError(err, "delete the FAQ");
     }
 }
 

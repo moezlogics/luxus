@@ -115,8 +115,14 @@ New or rebuilt screens:
 
 Run on the server in the project folder, in this order. Back up the database first.
 
-1. Pull the code and install:
+**Run every step as the site user, not as root** (`su - luxuscarrental`, then `cd htdocs/luxuscarrental.com`). The app runs as that user: files that root creates during `npm install` or `npm run build` cannot be read by it, and every page that reads the database then fails with "Permission denied" on `libquery_engine-…so.node`. If something was run as root, give the files back before restarting:
+```
+chown -R luxuscarrental:luxuscarrental /home/luxuscarrental/htdocs/luxuscarrental.com
+```
+
+1. Pull the code and install (if `git pull` refuses because `next-env.d.ts` or `package-lock.json` changed on the server, those are generated files: run `git checkout -- next-env.d.ts package-lock.json` and pull again). Use `npm ci` on the server; only if it stops with "package.json and package-lock.json … are in sync" (the server's npm is older than the one that wrote the lock file) use `npm install --no-audit --no-fund` instead:
    ```
+   git pull --ff-only
    npm ci
    ```
 2. Make sure `.env` has `NEXT_PUBLIC_APP_URL=https://luxuscarrental.com` (no trailing slash). The sitemap, canonicals and robots.txt use it.
@@ -149,7 +155,7 @@ Run on the server in the project folder, in this order. Back up the database fir
    `db:seed:cms` creates the built-in pages, imports redirects and reviews and fills missing page titles. `db:fix` runs the Coupe reassignment, footer text, placeholder-price cleanup and Arabic car-type names.
 5. Build and restart:
    ```
-   npm run build && pm2 restart <app-name>
+   npm run build && pm2 restart luxus-car-rental
    ```
    Only restart after the build succeeds. A failed build has already removed the previous build, so the site stays down until a build passes: fix the error and build again (or check out the previous commit and build that).
 6. Purge the Cloudflare cache.

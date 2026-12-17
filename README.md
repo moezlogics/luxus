@@ -96,8 +96,7 @@ Once the server is running, access the Swagger documentation at:
 
 #### Authentication
 
-- `POST /api/auth/register` - Register new customer
-- `POST /api/auth/login` - Login user
+- `POST /api/auth/login` - Sign in (admin accounts are created under Admin → Users; there is no public sign-up)
 - `GET /api/auth/me` - Get current user (protected)
 - `POST /api/auth/refresh` - Refresh access token
 
@@ -168,22 +167,12 @@ See `prisma/schema.prisma` for complete schema definition.
 ### Using cURL
 
 ```bash
-# Register
-curl -X POST http://localhost:3000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "customer@example.com",
-    "password": "password123",
-    "firstName": "John",
-    "lastName": "Doe"
-  }'
-
 # Login
 curl -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{
-    "email": "customer@example.com",
-    "password": "password123"
+    "email": "admin@example.com",
+    "password": "your-password"
   }'
 
 # Get cars (public)

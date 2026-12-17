@@ -8,6 +8,7 @@ import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
+import sanitizeHtml from "sanitize-html";
 import { mediaUrl, SITE_URL } from "@/lib/url";
 
 const extensions = [
@@ -34,10 +35,44 @@ function slugify(text: string) {
 
 export type RichDoc = { html: string; headings: { id: string; text: string }[]; words: number };
 
+const size = [/^\d+(\.\d+)?(px|%|em|rem)$/];
+
+/**
+ * Allowlist for article and page HTML. It covers everything the editor and
+ * the imported articles use; anything else (scripts, inline handlers,
+ * iframes, javascript: links, unknown styles) is removed before rendering.
+ */
+const SANITIZE: sanitizeHtml.IOptions = {
+  allowedTags: [
+    "p", "br", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "del", "sub", "sup",
+    "a", "ul", "ol", "li", "blockquote", "hr", "code", "pre", "img", "figure", "figcaption",
+    "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "th", "td",
+  ],
+  allowedAttributes: {
+    a: ["href", "title", "target", "rel", "class"],
+    img: ["src", "alt", "title", "width", "height"],
+    ol: ["start", "type"],
+    th: ["colspan", "rowspan", "colwidth"],
+    td: ["colspan", "rowspan", "colwidth"],
+    table: ["style"],
+    col: ["style", "span"],
+  },
+  allowedClasses: { a: ["tiptap-link", "editor-rtfLink"] },
+  allowedStyles: {
+    table: { width: size, "min-width": size },
+    col: { width: size, "min-width": size },
+  },
+  allowedSchemes: ["http", "https", "mailto", "tel"],
+  allowedSchemesAppliedToAttributes: ["href", "src"],
+  allowProtocolRelative: false,
+  // A page already has its own <h1>; a second one in the body confuses search engines.
+  transformTags: { h1: "h2" },
+};
+
 /**
  * Render CMS content (Tiptap JSON or stored HTML) to clean, crawlable HTML:
- * removes empty links and paragraphs, makes images lazy and same-origin,
- * marks external links, and gives each h2 an id for the table of contents.
+ * strips anything outside the SANITIZE allowlist, removes empty links and
+ * paragraphs, makes images lazy and same-origin, marks external links, and gives each h2 an id for the table of contents.
  */
 export function renderRich(content: unknown): RichDoc {
   let html = "";
@@ -48,10 +83,10 @@ export function renderRich(content: unknown): RichDoc {
     html = "";
   }
 
-  html = html
+  html = sanitizeHtml(html, SANITIZE)
     .replace(/<a\s+[^>]*?href=["']\s*(#)?\s*["'][^>]*>([\s\S]*?)<\/a>/gi, "$2")
     .replace(/<p>(\s|&nbsp;|<br\s*\/?>)*<\/p>/gi, "")
-    .replace(/<img\s([^>]*?)src=["']([^"']+)["']([^>]*)>/gi, (_m, a, src, b) => {
+    .replace(/<img\s([^>]*?)src=["']([^"']+)["']([^>]*?)\s*\/?>/gi, (_m, a, src, b) => {
       const rest = `${a}${b}`.replace(/\sloading=["'][^"']*["']/gi, "");
       return `<img ${rest.trim()} src="${mediaUrl(src)}" loading="lazy" decoding="async">`.replace(/\s+/g, " ");
     })

@@ -1,5 +1,6 @@
 import { AuthenticatedRequest, withAdmin } from "@/lib/middleware";
 import { prisma } from "@/lib/prisma";
+import { handleError } from "@/lib/api-helpers";
 import { errorResponse, getPaginationMeta, getPaginationParams, successResponse } from "@/lib/utils";
 import { CreateBlogSchema } from "@/lib/validations";
 import { Prisma } from "@prisma/client";
@@ -51,10 +52,7 @@ async function getBlogs(
             })
         );
     } catch (error) {
-        return NextResponse.json(
-            errorResponse("INTERNAL_ERROR", "Failed to fetch blogs"),
-            { status: 500 }
-        );
+        return handleError(error, "load articles");
     }
 }
 
@@ -88,10 +86,7 @@ async function createBlog(req: AuthenticatedRequest) {
         invalidate(TAGS.blog);
         return NextResponse.json(successResponse(validatedData));
     } catch (error) {
-        return NextResponse.json(
-            errorResponse("INTERNAL_ERROR", "Failed to create blog"),
-            { status: 500 }
-        );
+        return handleError(error, "create article");
     }
 }
 

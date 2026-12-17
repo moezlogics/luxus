@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthenticatedRequest, withAdmin } from '@/lib/middleware';
 import { errorResponse, successResponse } from '@/lib/utils';
-import { saveFile, validateFile } from '@/lib/upload';
+import { saveFile, validateFile, UploadError } from '@/lib/upload';
 import { homeHeroSchema } from '@/lib/validations';
 import { invalidate, TAGS } from "@/lib/cache";
 
-export async function GET() {
+// Admin screens only; the public site reads this data straight from the database.
+async function getAll() {
     const hero = await prisma.homeHero.findFirst();
     return NextResponse.json({ data: hero });
 }
@@ -74,6 +75,9 @@ async function uploadImage(
             { status: 201 }
         );
     } catch (error: any) {
+        if (error instanceof UploadError) {
+          return NextResponse.json(errorResponse("VALIDATION_ERROR", error.message), { status: 400 });
+        }
         console.error("Upload images error:", error);
         return NextResponse.json(
             errorResponse("INTERNAL_ERROR", "Failed to upload images"),
@@ -85,3 +89,5 @@ async function uploadImage(
 export const PUT = withAdmin(saveOrUpdate);
 export const POST = withAdmin(saveOrUpdate);
 export const PATCH = withAdmin(uploadImage);
+
+export const GET = withAdmin(getAll);

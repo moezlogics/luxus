@@ -22,7 +22,7 @@ const LeadSchema = z.object({
   pageUrl: z.string().max(300).optional(),
   locale: z.enum(["en", "ar"]).default("en"),
   // Honeypot: real visitors never fill this hidden field.
-  company: z.string().max(0).optional().or(z.literal("")),
+  company: z.string().max(500).optional(),
 });
 
 // Per-process limiter: 5 submissions per IP per 10 minutes.
@@ -41,8 +41,10 @@ export async function POST(req: NextRequest) {
     const ipHash = ip ? createHash("sha256").update(ip + (process.env.JWT_SECRET || "")).digest("hex").slice(0, 32) : null;
     if (ipHash && limited(ipHash)) return fail(429, "RATE_LIMITED", "Too many requests. Please call or WhatsApp us.");
 
-    const body = LeadSchema.parse(await req.json());
-    if (body.company) return ok({ id: "ignored" }, "Thanks", 201);
+    const raw = await req.json();
+    // A filled spam trap gets the normal "thanks" before any check, so bots learn nothing.
+    if (raw && typeof raw === "object" && (raw as { company?: unknown }).company) return ok({ id: "ignored" }, "Thanks", 201);
+    const body = LeadSchema.parse(raw);
 
     if (body.pickupDate && body.returnDate && body.returnDate < body.pickupDate) {
       return fail(400, "VALIDATION_ERROR", "Return date must be after pick-up date");
