@@ -10,7 +10,10 @@ type Doc = (typeof DOCS)[number];
 
 type Props = { params: Promise<{ locale: Locale; doc: string }> };
 
-export const dynamicParams = false;
+// Must stay true: with false, an admin page save expires these pages and
+// Next.js cannot regenerate them (NoFallbackError → 404 until a rebuild).
+// Unknown documents still 404 through isDoc() below.
+export const dynamicParams = true;
 export function generateStaticParams() {
   return DOCS.map((doc) => ({ doc }));
 }
